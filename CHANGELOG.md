@@ -5,6 +5,16 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.242.0] - 2026-12-10
+
+### Added
+- **Change requests** on My Tasks and on a card's Todos tab: ask for fields of a card to be updated, with the value you propose for each and the reason, and assign it to someone who can edit the card.
+- A change request moves through Open, In progress, Resolved and Rejected. Resolving writes the proposed values to the card as a normal edit, recorded in its History; rejecting needs a reason.
+- The requester is notified when their change request is resolved or rejected.
+
+### Changed
+- Open and overdue todo counts, the nav badge and the Open filter on My Tasks include change requests in progress; the Done filter includes resolved and rejected ones.
+
 ## [2.241.2] - 2026-12-10
 
 ### Changed

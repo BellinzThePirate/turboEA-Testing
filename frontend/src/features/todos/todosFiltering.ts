@@ -20,7 +20,9 @@ export interface TodoViewState {
 }
 
 export function isOverdue(todo: Todo): boolean {
-  if (todo.status !== "open" || !todo.due_date) return false;
+  // Open work only: a change request being worked (in_progress) can be late
+  // too; a scheduled, done, resolved or rejected one cannot.
+  if ((todo.status !== "open" && todo.status !== "in_progress") || !todo.due_date) return false;
   // due_date is an ISO date (YYYY-MM-DD); compare against today in the
   // user's local timezone using the same YYYY-MM-DD shape.
   const today = new Date();

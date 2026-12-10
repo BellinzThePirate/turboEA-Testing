@@ -33,7 +33,7 @@ export default function MyTodosSection() {
 
   useEffect(() => {
     api
-      .get<TodoRow[]>("/todos?status=open&assigned_only=true")
+      .get<TodoRow[]>("/todos?status=active&assigned_only=true")
       .then((rows) => setTodos(rows.slice(0, MAX_VISIBLE)))
       // A failed load leaves the empty list the section starts with.
       .catch(() => {})
@@ -57,7 +57,7 @@ export default function MyTodosSection() {
         <Box>
           {todos.map((todo) => {
             const overdue =
-              todo.status === "open" &&
+              (todo.status === "open" || todo.status === "in_progress") &&
               !!todo.due_date &&
               todo.due_date.slice(0, 10) < today;
             return (

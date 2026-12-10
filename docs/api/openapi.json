@@ -5181,6 +5181,25 @@
         "title": "CatalogueInstall",
         "type": "object"
       },
+      "ChangeRequestClose": {
+        "description": "Body of ``POST /todos/{id}/resolve`` and ``/reject``. Rejecting needs\nthe note (the reason); resolving takes one optionally.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "ChangeRequestClose",
+        "type": "object"
+      },
       "ComplianceBundleOut": {
         "properties": {
           "findings": {
@@ -19128,6 +19147,15 @@
             ],
             "title": "Due Date"
           },
+          "kind": {
+            "default": "task",
+            "enum": [
+              "task",
+              "change_request"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "lead_time_days": {
             "anyOf": [
               {
@@ -19152,6 +19180,18 @@
               }
             ],
             "title": "Link"
+          },
+          "proposed_changes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed Changes"
           },
           "recurrence_interval": {
             "default": 1,
@@ -28856,6 +28896,48 @@
         "summary": "Get Archive Impact",
         "tags": [
           "cards"
+        ]
+      }
+    },
+    "/api/v1/cards/{card_id}/change-request-handlers": {
+      "get": {
+        "description": "Who a change request on this card can be assigned to: the active users\nwith edit rights on it. Least privilege: id and display name only.",
+        "operationId": "list_change_request_handlers_api_v1_cards__card_id__change_request_handlers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Change Request Handlers",
+        "tags": [
+          "todos"
         ]
       }
     },
@@ -50005,6 +50087,108 @@
           }
         },
         "summary": "Promote Todo",
+        "tags": [
+          "todos"
+        ]
+      }
+    },
+    "/api/v1/todos/{todo_id}/reject": {
+      "post": {
+        "description": "Close a change request without changing the card. ``note`` (the\nreason) is required.",
+        "operationId": "reject_change_request_api_v1_todos__todo_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "todo_id",
+            "required": true,
+            "schema": {
+              "title": "Todo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRequestClose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Change Request",
+        "tags": [
+          "todos"
+        ]
+      }
+    },
+    "/api/v1/todos/{todo_id}/resolve": {
+      "post": {
+        "description": "Apply a change request's proposed values to its card and close it.\n\nNeeds the right to handle the request and the right to edit the card \u2014\nthe values are written by the resolver, through the card editor's own\nwrite path.",
+        "operationId": "resolve_change_request_api_v1_todos__todo_id__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "todo_id",
+            "required": true,
+            "schema": {
+              "title": "Todo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRequestClose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Change Request",
         "tags": [
           "todos"
         ]

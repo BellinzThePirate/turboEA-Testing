@@ -15,7 +15,7 @@ import { hookState } from "@/test/hooks";
 import { renderWithProviders } from "@/test/render";
 import MyTodosSection from "./MyTodosSection";
 
-const MINE = "/todos?status=open&assigned_only=true";
+const MINE = "/todos?status=active&assigned_only=true";
 
 interface Todo {
   id: string;

@@ -17,6 +17,7 @@ from app.models.user import User
 from app.services import notification_service
 from app.services.card_read_scope import CardReadScope
 from app.services.permission_service import PermissionService
+from app.services.todo_service import ACTIVE_STATUSES as ACTIVE_TODO_STATUSES
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -123,7 +124,7 @@ async def badge_counts(
     open_todos = (
         await db.execute(
             select(func.count(Todo.id)).where(
-                Todo.status == "open",
+                Todo.status.in_(ACTIVE_TODO_STATUSES),
                 Todo.assigned_to == user.id,
             )
         )

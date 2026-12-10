@@ -96,6 +96,18 @@ class TodoCreate(BaseModel):
     recurrence_unit: RecurrenceUnitLiteral = "none"
     recurrence_interval: int = Field(default=1, ge=1, le=365)
     lead_time_days: int | None = Field(default=None, ge=0, le=MAX_LEAD_TIME_DAYS)
+    # ``change_request``: a ticket asking for the card's fields to change.
+    # ``proposed_changes`` is ``{field_key: proposed value}``; the server
+    # checks each value and records the card's current one beside it.
+    kind: Literal["task", "change_request"] = "task"
+    proposed_changes: dict[str, object] | None = None
+
+
+class ChangeRequestClose(BaseModel):
+    """Body of ``POST /todos/{id}/resolve`` and ``/reject``. Rejecting needs
+    the note (the reason); resolving takes one optionally."""
+
+    note: str | None = Field(default=None, max_length=5000)
 
 
 class TodoUpdate(BaseModel):

@@ -173,3 +173,36 @@ class TestCacheInvalidation:
 
         PermissionService.invalidate_srd_cache()
         assert len(PermissionService._srd_cache) == 0
+
+
+class TestRoleGrants:
+    """``role_grants`` is the role half of ``check_permission``; the handler
+    list for change requests reads it directly, so pin its order of rules."""
+
+    def test_the_wildcard_beats_a_type_deny(self):
+        from app.services.permission_service import role_grants
+
+        assert role_grants({"*": True}, {"inventory.edit": False}, "inventory.edit") is True
+
+    def test_a_type_cell_decides_either_way(self):
+        from app.services.permission_service import role_grants
+
+        assert (
+            role_grants({"inventory.edit": True}, {"inventory.edit": False}, "inventory.edit")
+            is False
+        )
+        assert role_grants({}, {"inventory.edit": True}, "inventory.edit") is True
+
+    def test_a_view_deny_takes_every_grant_on_the_type(self):
+        from app.services.permission_service import role_grants
+
+        assert (
+            role_grants({"inventory.edit": True}, {"inventory.view": False}, "inventory.edit")
+            is False
+        )
+
+    def test_without_cells_the_global_grant_answers(self):
+        from app.services.permission_service import role_grants
+
+        assert role_grants({"inventory.edit": True}, None, "inventory.edit") is True
+        assert role_grants({}, None, "inventory.edit") is False

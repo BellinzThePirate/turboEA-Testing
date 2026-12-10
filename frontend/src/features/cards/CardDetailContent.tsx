@@ -1138,7 +1138,7 @@ export default function CardDetailContent({
         <ErrorBoundary label="Todos">
           <MuiCard>
             <CardContent>
-              <TodosTab fsId={card.id} />
+              <TodosTab fsId={card.id} cardName={card.name} cardType={card.type} />
             </CardContent>
           </MuiCard>
         </ErrorBoundary>

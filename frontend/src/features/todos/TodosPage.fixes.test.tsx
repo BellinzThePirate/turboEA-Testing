@@ -126,8 +126,8 @@ describe("TodosPage — loading the list", () => {
     }) as never);
     const user = userEvent.setup();
     renderAt();
-    const OPEN = "assigned_only=true&status=open";
-    const DONE = "assigned_only=true&status=done";
+    const OPEN = "assigned_only=true&status=active";
+    const DONE = "assigned_only=true&status=closed";
     expect(loads.has(OPEN)).toBe(true);
 
     await user.click(screen.getByRole("button", { name: "Done" }));
@@ -147,7 +147,7 @@ describe("TodosPage — loading the list", () => {
 
   it("drops the previous filter's rows when the next load fails, and recovers on the next success", async () => {
     route((q) =>
-      q.includes("status=done") ? Promise.reject(new Error("Todo service down")) : [FIRST],
+      q.includes("status=closed") ? Promise.reject(new Error("Todo service down")) : [FIRST],
     );
     const user = userEvent.setup();
     renderAt();

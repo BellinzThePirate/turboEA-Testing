@@ -32,6 +32,10 @@ const ExtensionReleaseNotesDialog = lazy(
 
 const NOTIFICATION_ICONS: Record<string, { icon: string; color: string }> = {
   todo_assigned: { icon: "assignment_ind", color: NOTIFICATION_TYPE_COLORS.todo_assigned },
+  change_request_closed: {
+    icon: "rule",
+    color: NOTIFICATION_TYPE_COLORS.change_request_closed,
+  },
   task_assigned: { icon: "task", color: NOTIFICATION_TYPE_COLORS.task_assigned },
   card_updated: { icon: "edit_note", color: NOTIFICATION_TYPE_COLORS.card_updated },
   comment_added: { icon: "comment", color: NOTIFICATION_TYPE_COLORS.comment_added },

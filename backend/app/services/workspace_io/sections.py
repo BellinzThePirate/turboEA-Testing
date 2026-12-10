@@ -96,7 +96,7 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
         "Todos",
         Todo,
         card_fk_columns=("card_id",),
-        user_fk_columns=("assigned_to", "created_by"),
+        user_fk_columns=("assigned_to", "created_by", "resolved_by"),
         # An in-app link: /cards/{id}, /ppm/{id}?tab=…
         rewrite=remap.rewrite_todo_row,
         id_bearing_columns=("link",),

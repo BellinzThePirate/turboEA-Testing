@@ -28,6 +28,10 @@ ID_FREE_COLUMNS: dict[tuple[str, str], str] = {
     ("Documents", "url"): "an external link the user entered",
     ("Comments", "content"): PROSE,
     ("Todos", "description"): PROSE,
+    ("Todos", "resolution_note"): PROSE,
+    # {field_key: {"old", "new"}} over the card's own attribute values — the
+    # same caveat as card attributes, which the bespoke Cards sheet copies as is.
+    ("Todos", "proposed_changes"): "a change request's proposed attribute values",
     ("FileAttachments", "data"): BINARY,
     ("CardLogos", "data"): BINARY,
     ("Diagrams", "description"): PROSE,

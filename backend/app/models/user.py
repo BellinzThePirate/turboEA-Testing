@@ -63,6 +63,9 @@ class NotificationTypeSpec:
 NOTIFICATION_TYPE_SPECS: tuple[NotificationTypeSpec, ...] = (
     # --- personal work ---
     NotificationTypeSpec("todo_assigned", email_default=True),
+    # A change request you raised was resolved (applied to the card) or
+    # rejected, with the handler's note.
+    NotificationTypeSpec("change_request_closed", email_default=True),
     NotificationTypeSpec("task_assigned", email_default=True),
     NotificationTypeSpec("survey_request", email_default=True, email_locked=True),
     # --- cards ---

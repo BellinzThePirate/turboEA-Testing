@@ -426,7 +426,7 @@ describe("TodosPage — tabs, status filters and preferences", () => {
 
     await user.click(screen.getByRole("tab", { name: "Created by me" }));
     expect(await screen.findByText("Delegated task")).toBeInTheDocument();
-    expect(api.get).toHaveBeenCalledWith("/todos?created_only=true&status=open", expect.anything());
+    expect(api.get).toHaveBeenCalledWith("/todos?created_only=true&status=active", expect.anything());
     expect(screen.getByText("Assigned to: Lee Park")).toBeInTheDocument();
     expect(screen.getByText("Unassigned")).toBeInTheDocument();
   });
@@ -453,7 +453,7 @@ describe("TodosPage — tabs, status filters and preferences", () => {
     // The second tab keeps its own filter, still "open".
     await user.click(screen.getByRole("tab", { name: "Created by me" }));
     await waitFor(() =>
-      expect(api.get).toHaveBeenCalledWith("/todos?created_only=true&status=open", expect.anything()),
+      expect(api.get).toHaveBeenCalledWith("/todos?created_only=true&status=active", expect.anything()),
     );
   });
 

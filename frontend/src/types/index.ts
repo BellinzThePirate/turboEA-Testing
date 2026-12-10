@@ -872,6 +872,16 @@ export interface Todo {
   external_ref?: string;
   external_url?: string;
   external_source?: string;
+  /** `change_request`: a ticket asking for fields of its card to change.
+   *  Its status runs open → in_progress → resolved | rejected. */
+  kind?: "task" | "change_request";
+  /** {field_key: {old: value when requested, new: proposed value}}.
+   *  `redacted` (values null) when the reader may not see the cost field. */
+  proposed_changes?: Record<string, { old: unknown; new: unknown; redacted?: boolean }> | null;
+  resolution_note?: string | null;
+  resolved_by?: string | null;
+  resolver_name?: string | null;
+  resolved_at?: string | null;
 }
 
 export interface TagGroup {
@@ -1357,6 +1367,7 @@ export interface DashboardKpiHistory {
 
 export type NotificationType =
   | "todo_assigned"
+  | "change_request_closed"
   | "card_updated"
   | "comment_added"
   | "approval_status_changed"
