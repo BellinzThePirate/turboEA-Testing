@@ -1,8 +1,7 @@
 /**
  * The New change request dialog: fields offered are the ones a person may
  * type into (never read-only or calculated), each starts from the card's
- * current value, and the request posts the proposed values with the reason
- * as its description.
+ * current value, and the request posts the proposed values with the reason.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -47,8 +46,8 @@ const CARD = { id: "c1", name: "Billing", type: "Application" };
 
 beforeEach(() => {
   mockApi.reset();
-  // Only the admins, as the server lists them.
-  mockApi.on("get", "/cards/c1/change-request-handlers", [
+  // Only the people who manage change requests, as the server lists them.
+  mockApi.on("get", "/change-requests/assignees", [
     { id: "u-editor", display_name: "Erin Editor" },
   ]);
   mockApi.on("get", "/cards/c1", {
@@ -58,7 +57,7 @@ beforeEach(() => {
     attributes: { notes: "Old note" },
     lifecycle: { active: "2024-01-01" },
   });
-  mockApi.on("post", "/cards/c1/todos", { id: "new" });
+  mockApi.on("post", "/cards/c1/change-requests", { id: "new" });
 });
 
 function renderDialog() {
@@ -110,7 +109,7 @@ describe("ChangeRequestDialog", () => {
     expect(send).toBeDisabled();
   });
 
-  it("sends the proposed value with the reason as description", async () => {
+  it("sends the proposed value with the reason", async () => {
     const { onCreated, onClose } = renderDialog();
     await userEvent.click(within(await openFieldList()).getByText("Notes"));
     const editor = await screen.findByRole("textbox", { name: "Notes" });
@@ -122,14 +121,13 @@ describe("ChangeRequestDialog", () => {
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: "new" }));
     expect(onClose).toHaveBeenCalled();
-    expect(mockApi.callsOf("post", "/cards/c1/todos")[0].body).toEqual({
-      kind: "change_request",
-      description: "Out of date",
+    expect(mockApi.callsOf("post", "/cards/c1/change-requests")[0].body).toEqual({
+      reason: "Out of date",
       proposed_changes: { notes: "New note" },
     });
   });
 
-  it("offers as assignees only the people who can edit the card, and sends the pick", async () => {
+  it("offers as assignees only the people the server lists, and sends the pick", async () => {
     const { onCreated } = renderDialog();
     const assignee = screen.getByRole("combobox", { name: "Assign to" });
     await userEvent.click(assignee);
@@ -145,14 +143,14 @@ describe("ChangeRequestDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send request" }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
-    expect(mockApi.callsOf("post", "/cards/c1/todos")[0].body).toMatchObject({
+    expect(mockApi.callsOf("post", "/cards/c1/change-requests")[0].body).toMatchObject({
       assigned_to: "u-editor",
     });
     expect(mockApi.callsOf("get", "/users")).toHaveLength(0);
   });
 
   it("shows the server's refusal and stays open", async () => {
-    mockApi.fail("post", "/cards/c1/todos", 400, "Unknown field");
+    mockApi.fail("post", "/cards/c1/change-requests", 400, "Unknown field");
     const { onCreated, onClose } = renderDialog();
     await userEvent.click(within(await openFieldList()).getByText("Notes"));
     const editor = await screen.findByRole("textbox", { name: "Notes" });

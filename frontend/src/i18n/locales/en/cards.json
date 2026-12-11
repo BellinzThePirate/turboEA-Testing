@@ -429,6 +429,7 @@
   "tabs.ppm": "PPM",
   "tabs.comments": "Comments",
   "tabs.todos": "Todos",
+  "tabs.changeRequests": "Change Requests",
   "tabs.stakeholders": "Stakeholders",
   "tabs.resources": "Resources",
   "tabs.adrs": "ADRs",

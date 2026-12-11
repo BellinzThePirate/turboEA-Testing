@@ -51,6 +51,7 @@ import {
   LayeredDependencySection,
   CommentsTab,
   TodosTab,
+  ChangeRequestsTab,
   StakeholdersTab,
   ResourcesTab,
   AdrsTab,
@@ -1139,6 +1140,15 @@ export default function CardDetailContent({
           <MuiCard>
             <CardContent>
               <TodosTab fsId={card.id} />
+            </CardContent>
+          </MuiCard>
+        </ErrorBoundary>
+      )}
+      {tab === "changeRequests" && (
+        <ErrorBoundary label="Change requests">
+          <MuiCard>
+            <CardContent>
+              <ChangeRequestsTab cardId={card.id} cardName={card.name} cardType={card.type} />
             </CardContent>
           </MuiCard>
         </ErrorBoundary>

@@ -15,6 +15,11 @@ const FIRST_VISIT_KEY = "__first";
 const EVENT_TAB_MAP: Record<string, CardTabKey> = {
   "comment.created": "comments",
   "comment.deleted": "comments",
+  "change_request.created": "changeRequests",
+  "change_request.updated": "changeRequests",
+  "change_request.resolved": "changeRequests",
+  "change_request.rejected": "changeRequests",
+  "change_request.deleted": "changeRequests",
   "stakeholder.added": "stakeholders",
   "stakeholder.role_changed": "stakeholders",
   "stakeholder.removed": "stakeholders",

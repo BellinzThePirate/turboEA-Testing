@@ -1,9 +1,11 @@
-"""Change requests: todos that ask for a card's fields to change.
+"""Change requests: tickets asking for a card's fields or lifecycle dates to
+change, on their own table and routes.
 
 Create (validated by a dry run, current values snapshotted), the open →
 in progress → resolved / rejected workflow, resolving applying the values
-through the card write path, and the read shaping (status groups, cost
-values hidden from a reader without cost access).
+through the card write path, who may do what, and the read shaping (scopes,
+status groups, hidden cards, cost values hidden from a reader without cost
+access).
 """
 
 from __future__ import annotations
@@ -14,8 +16,8 @@ import pytest
 from sqlalchemy import select
 
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
-from app.models.card import Card
 from app.models.card_type import CardType
+from app.models.change_request import ChangeRequest
 from app.models.event import Event
 from app.models.notification import Notification
 from app.models.stakeholder import Stakeholder
@@ -29,6 +31,8 @@ from tests.conftest import (
     create_stakeholder_role_def,
     create_user,
 )
+
+API = "/api/v1"
 
 FIELDS = [
     {
@@ -77,10 +81,9 @@ async def env(db):
 
 async def _request(client, user, card, changes, **extra):
     return await client.post(
-        f"/api/v1/cards/{card.id}/todos",
+        f"{API}/cards/{card.id}/change-requests",
         json={
-            "description": extra.pop("description", "Risk was reassessed"),
-            "kind": "change_request",
+            "reason": extra.pop("reason", "Risk was reassessed"),
             "proposed_changes": changes,
             **extra,
         },
@@ -88,9 +91,54 @@ async def _request(client, user, card, changes, **extra):
     )
 
 
+async def _raised(client, env, *, changes=None) -> str:
+    resp = await _request(
+        client,
+        env["member"],
+        env["card"],
+        changes or {"riskLevel": "high"},
+        assigned_to=str(env["admin"].id),
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+async def _post(client, user, cr_id: str, action: str, **body):
+    return await client.post(
+        f"{API}/change-requests/{cr_id}/{action}", json=body, headers=auth_headers(user)
+    )
+
+
+async def _patch(client, user, cr_id: str, **body):
+    return await client.patch(
+        f"{API}/change-requests/{cr_id}", json=body, headers=auth_headers(user)
+    )
+
+
 async def _stored_attributes(db, card) -> dict:
     await db.refresh(card)
     return dict(card.attributes or {})
+
+
+async def _rows(db) -> list[ChangeRequest]:
+    return list((await db.execute(select(ChangeRequest))).scalars().all())
+
+
+async def _reassign_in_db(db, cr_id: str, user) -> None:
+    """Point a request at ``user`` behind the API's back, as if their rights
+    had changed after they were assigned."""
+    cr = await db.get(ChangeRequest, uuid.UUID(cr_id))
+    cr.assigned_to = user.id
+    await db.flush()
+
+
+async def _hide_application_from(db, role: str) -> None:
+    card_type = (
+        await db.execute(select(CardType).where(CardType.key == "Application"))
+    ).scalar_one()
+    card_type.role_permissions = {role: {"inventory.view": False}}
+    await db.flush()
+    PermissionService.invalidate_type_permission_cache()
 
 
 class TestCreate:
@@ -101,15 +149,38 @@ class TestCreate:
             env["card"],
             {"riskLevel": "high"},
             assigned_to=str(env["admin"].id),
+            due_date="2027-01-31",
         )
         assert resp.status_code == 201, resp.text
         data = resp.json()
-        assert data["kind"] == "change_request"
         assert data["status"] == "open"
-        assert data["description"] == "Risk was reassessed"
+        assert data["reason"] == "Risk was reassessed"
         assert data["proposed_changes"] == {"riskLevel": {"old": "low", "new": "high"}}
-        # Raising a request does not touch the card.
+        assert data["requested_by"] == str(env["member"].id)
+        assert data["requester_name"] == env["member"].display_name
+        assert data["assignee_name"] == env["admin"].display_name
+        assert data["card_name"] == "Billing"
+        assert data["due_date"] == "2027-01-31"
+        # Raising a request does not touch the card, and makes no to-do.
         assert (await _stored_attributes(db, env["card"]))["riskLevel"] == "low"
+        assert (await db.execute(select(Todo))).scalars().all() == []
+
+    async def test_the_assignee_is_notified(self, client, db, env):
+        cr_id = await _raised(client, env)
+        notes = (
+            (
+                await db.execute(
+                    select(Notification).where(
+                        Notification.user_id == env["admin"].id,
+                        Notification.type == "change_request_assigned",
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(notes) == 1
+        assert notes[0].link == f"/change-requests?id={cr_id}"
 
     async def test_a_value_the_card_would_refuse_is_refused_and_nothing_written(
         self, client, db, env
@@ -117,7 +188,7 @@ class TestCreate:
         resp = await _request(client, env["member"], env["card"], {"riskLevel": "extreme"})
         assert resp.status_code == 422
         assert (await _stored_attributes(db, env["card"]))["riskLevel"] == "low"
-        assert (await db.execute(select(Todo))).scalars().all() == []
+        assert await _rows(db) == []
 
     async def test_a_bad_url_is_refused(self, client, db, env):
         resp = await _request(client, env["member"], env["card"], {"website": "not a url"})
@@ -147,32 +218,26 @@ class TestCreate:
         resp = await _request(client, env["member"], env["card"], {})
         assert resp.status_code == 400
 
+    async def test_a_blank_reason_is_refused(self, client, db, env):
+        resp = await _request(client, env["member"], env["card"], {"riskLevel": "high"}, reason=" ")
+        assert resp.status_code == 400
+        assert await _rows(db) == []
+
     async def test_a_cost_field_needs_cost_access(self, client, db, env):
         resp = await _request(client, env["viewer"], env["card"], {"costTotalAnnual": 5})
         assert resp.status_code == 403
 
-    async def test_needs_a_card(self, client, db, env):
-        resp = await client.post(
-            "/api/v1/todos",
-            json={
-                "description": "x",
-                "kind": "change_request",
-                "proposed_changes": {"riskLevel": "high"},
-            },
-            headers=auth_headers(env["member"]),
-        )
-        assert resp.status_code == 400
-
     async def test_an_unknown_card_is_404(self, client, db, env):
         resp = await client.post(
-            f"/api/v1/cards/{uuid.uuid4()}/todos",
-            json={
-                "description": "x",
-                "kind": "change_request",
-                "proposed_changes": {"riskLevel": "high"},
-            },
+            f"{API}/cards/{uuid.uuid4()}/change-requests",
+            json={"reason": "x", "proposed_changes": {"riskLevel": "high"}},
             headers=auth_headers(env["member"]),
         )
+        assert resp.status_code == 404
+
+    async def test_a_card_the_caller_cannot_read_is_404(self, client, db, env):
+        await _hide_application_from(db, "viewer")
+        resp = await _request(client, env["viewer"], env["card"], {"riskLevel": "high"})
         assert resp.status_code == 404
 
     async def test_an_archived_card_is_refused(self, client, db, env):
@@ -181,92 +246,157 @@ class TestCreate:
         resp = await _request(client, env["member"], env["card"], {"riskLevel": "high"})
         assert resp.status_code == 400
 
-    async def test_cannot_recur(self, client, db, env):
+    async def test_a_to_do_cannot_carry_a_change_request(self, client, db, env):
+        # The to-do API is back to tasks only: the old fields are ignored.
+        resp = await client.post(
+            f"{API}/cards/{env['card'].id}/todos",
+            json={"description": "x", "kind": "change_request"},
+            headers=auth_headers(env["member"]),
+        )
+        assert resp.status_code == 201
+        assert "kind" not in resp.json()
+        assert await _rows(db) == []
+
+
+class TestAssignees:
+    """A request can only be assigned to someone who manages change requests
+    and can edit the inventory."""
+
+    async def _assignees(self, client, env, user="member") -> list[dict]:
+        resp = await client.get(f"{API}/change-requests/assignees", headers=auth_headers(env[user]))
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    async def test_lists_the_admins_and_nothing_more(self, client, db, env):
+        assignees = await self._assignees(client, env, user="viewer")
+        assert [a["id"] for a in assignees] == [str(env["admin"].id)]
+        assert all(set(a) == {"id", "display_name"} for a in assignees)
+
+    async def test_an_inactive_user_is_not_listed(self, client, db, env):
+        env["admin"].is_active = False
+        await db.flush()
+        assert await self._assignees(client, env) == []
+
+    async def test_a_role_granted_the_permission_is_listed(self, client, db, env):
+        await create_role(
+            db,
+            key="steward",
+            label="Steward",
+            permissions={**MEMBER_PERMISSIONS, "change_requests.manage": True},
+        )
+        steward = await create_user(db, email="steward@test.com", role="steward")
+        ids = {a["id"] for a in await self._assignees(client, env)}
+        assert ids == {str(env["admin"].id), str(steward.id)}
+
+    async def test_the_permission_without_edit_rights_is_not_enough(self, client, db, env):
+        await create_role(
+            db,
+            key="clerk",
+            label="Clerk",
+            permissions={**VIEWER_PERMISSIONS, "change_requests.manage": True},
+        )
+        clerk = await create_user(db, email="clerk@test.com", role="clerk")
+        assert str(clerk.id) not in {a["id"] for a in await self._assignees(client, env)}
+
+    async def test_a_stakeholder_with_edit_rights_is_not_listed(self, client, db, env):
+        await create_stakeholder_role_def(db, key="owner", permissions={"card.edit": True})
+        db.add(Stakeholder(card_id=env["card"].id, user_id=env["viewer"].id, role="owner"))
+        await db.flush()
+        assert str(env["viewer"].id) not in {a["id"] for a in await self._assignees(client, env)}
+
+    async def test_a_non_manager_assignee_is_refused(self, client, db, env):
+        # Edit rights on the card are not enough.
         resp = await _request(
-            client, env["member"], env["card"], {"riskLevel": "high"}, recurrence_unit="weeks"
+            client,
+            env["member"],
+            env["card"],
+            {"riskLevel": "high"},
+            assigned_to=str(env["member"].id),
         )
         assert resp.status_code == 400
+        assert "manages change requests" in resp.json()["detail"]
+        assert await _rows(db) == []
 
-    async def test_a_task_carries_no_proposed_changes(self, client, db, env):
-        resp = await client.post(
-            f"/api/v1/cards/{env['card'].id}/todos",
-            json={"description": "x", "proposed_changes": {"riskLevel": "high"}},
-            headers=auth_headers(env["member"]),
+    async def test_an_unassigned_request_is_allowed(self, client, db, env):
+        resp = await _request(client, env["member"], env["card"], {"riskLevel": "high"})
+        assert resp.status_code == 201
+        assert resp.json()["assigned_to"] is None
+
+    async def test_reassigning_checks_the_new_assignee(self, client, db, env):
+        cr_id = await _raised(client, env)
+        refused = await _patch(client, env["admin"], cr_id, assigned_to=str(env["member"].id))
+        assert refused.status_code == 400
+        admin2 = await create_user(db, email="admin2@test.com", role="admin")
+        moved = await _patch(client, env["admin"], cr_id, assigned_to=str(admin2.id))
+        assert moved.status_code == 200
+        assert moved.json()["assigned_to"] == str(admin2.id)
+        notes = (
+            (
+                await db.execute(
+                    select(Notification).where(
+                        Notification.user_id == admin2.id,
+                        Notification.type == "change_request_assigned",
+                    )
+                )
+            )
+            .scalars()
+            .all()
         )
-        assert resp.status_code == 400
-
-    async def test_an_unknown_kind_is_422(self, client, db, env):
-        resp = await client.post(
-            f"/api/v1/cards/{env['card'].id}/todos",
-            json={"description": "x", "kind": "incident"},
-            headers=auth_headers(env["member"]),
-        )
-        assert resp.status_code == 422
+        assert len(notes) == 1
+        cleared = await _patch(client, env["admin"], cr_id, assigned_to=None)
+        assert cleared.status_code == 200
+        assert cleared.json()["assigned_to"] is None
 
 
-async def _raised(client, env, *, assignee="admin", changes=None) -> str:
-    resp = await _request(
-        client,
-        env["member"],
-        env["card"],
-        changes or {"riskLevel": "high"},
-        assigned_to=str(env[assignee].id),
-    )
-    assert resp.status_code == 201, resp.text
-    return resp.json()["id"]
-
-
-async def _reassign_in_db(db, todo_id: str, user) -> None:
-    """Point a request at ``user`` behind the API's back, as if their rights
-    had changed after they were assigned."""
-    todo = await db.get(Todo, uuid.UUID(todo_id))
-    todo.assigned_to = user.id
-    await db.flush()
-
-
-class TestWorkflow:
+class TestUpdate:
     async def test_the_assignee_starts_work(self, client, db, env):
-        todo_id = await _raised(client, env)
-        resp = await client.patch(
-            f"/api/v1/todos/{todo_id}",
-            json={"status": "in_progress"},
-            headers=auth_headers(env["admin"]),
-        )
+        cr_id = await _raised(client, env)
+        resp = await _patch(client, env["admin"], cr_id, status="in_progress")
         assert resp.status_code == 200
         assert resp.json()["status"] == "in_progress"
 
-    async def test_done_is_not_a_change_request_status(self, client, db, env):
-        todo_id = await _raised(client, env)
-        resp = await client.patch(
-            f"/api/v1/todos/{todo_id}",
-            json={"status": "done"},
-            headers=auth_headers(env["admin"]),
-        )
-        assert resp.status_code == 400
+    async def test_closing_by_patch_is_refused(self, client, db, env):
+        cr_id = await _raised(client, env)
+        resp = await _patch(client, env["admin"], cr_id, status="resolved")
+        assert resp.status_code == 422
 
     async def test_a_closed_request_stays_closed(self, client, db, env):
-        todo_id = await _raised(client, env)
-        await client.post(
-            f"/api/v1/todos/{todo_id}/reject",
-            json={"note": "No"},
-            headers=auth_headers(env["admin"]),
-        )
-        resp = await client.patch(
-            f"/api/v1/todos/{todo_id}",
-            json={"status": "open"},
-            headers=auth_headers(env["admin"]),
-        )
+        cr_id = await _raised(client, env)
+        await _post(client, env["admin"], cr_id, "reject", note="No")
+        resp = await _patch(client, env["admin"], cr_id, status="open")
         assert resp.status_code == 409
+
+    async def test_the_requester_rewords_the_reason(self, client, db, env):
+        cr_id = await _raised(client, env)
+        resp = await _patch(client, env["member"], cr_id, reason="  New reason  ")
+        assert resp.status_code == 200
+        assert resp.json()["reason"] == "New reason"
+
+    async def test_only_the_requester_rewords_the_reason(self, client, db, env):
+        cr_id = await _raised(client, env)
+        resp = await _patch(client, env["admin"], cr_id, reason="Mine now")
+        assert resp.status_code == 403
+
+    async def test_a_blank_reason_is_refused(self, client, db, env):
+        cr_id = await _raised(client, env)
+        resp = await _patch(client, env["member"], cr_id, reason=" ")
+        assert resp.status_code == 400
+
+    async def test_a_bystander_cannot_change_it(self, client, db, env):
+        cr_id = await _raised(client, env)
+        resp = await _patch(client, env["viewer"], cr_id, status="in_progress")
+        assert resp.status_code == 403
+
+    async def test_the_due_date_moves(self, client, db, env):
+        cr_id = await _raised(client, env)
+        resp = await _patch(client, env["admin"], cr_id, due_date="2027-03-01")
+        assert resp.json()["due_date"] == "2027-03-01"
 
 
 class TestResolve:
     async def test_applies_the_values_and_closes_the_request(self, client, db, env):
-        todo_id = await _raised(client, env)
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/resolve",
-            json={"note": "Done, thanks"},
-            headers=auth_headers(env["admin"]),
-        )
+        cr_id = await _raised(client, env)
+        resp = await _post(client, env["admin"], cr_id, "resolve", note="Done, thanks")
         assert resp.status_code == 200, resp.text
         data = resp.json()
         assert data["status"] == "resolved"
@@ -280,10 +410,8 @@ class TestResolve:
         assert attrs["costTotalAnnual"] == 1000
 
     async def test_the_card_history_names_the_request(self, client, db, env):
-        todo_id = await _raised(client, env)
-        await client.post(
-            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["admin"])
-        )
+        cr_id = await _raised(client, env)
+        await _post(client, env["admin"], cr_id, "resolve")
         events = (
             (
                 await db.execute(
@@ -295,20 +423,18 @@ class TestResolve:
             .scalars()
             .all()
         )
-        assert [e.data.get("todo_id") for e in events] == [todo_id]
+        assert [e.data.get("change_request_id") for e in events] == [cr_id]
         assert events[0].user_id == env["admin"].id
         types = set(
             (await db.execute(select(Event.event_type).where(Event.card_id == env["card"].id)))
             .scalars()
             .all()
         )
-        assert "todo.resolved" in types
+        assert {"change_request.created", "change_request.resolved"} <= types
 
     async def test_the_requester_is_told(self, client, db, env):
-        todo_id = await _raised(client, env)
-        await client.post(
-            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["admin"])
-        )
+        cr_id = await _raised(client, env)
+        await _post(client, env["admin"], cr_id, "resolve")
         notes = (
             (
                 await db.execute(
@@ -325,300 +451,221 @@ class TestResolve:
         assert notes[0].data["status"] == "resolved"
 
     async def test_the_requester_cannot_decide_their_own_request(self, client, db, env):
-        todo_id = await _raised(client, env)
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["member"])
-        )
+        cr_id = await _raised(client, env)
+        resp = await _post(client, env["member"], cr_id, "resolve")
         assert resp.status_code == 403
         assert (await _stored_attributes(db, env["card"]))["riskLevel"] == "low"
 
     async def test_an_assignee_without_edit_rights_cannot_apply(self, client, db, env):
-        # Only admins are assignable, but a role can change afterwards.
-        todo_id = await _raised(client, env)
-        await _reassign_in_db(db, todo_id, env["viewer"])
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["viewer"])
-        )
+        # Only a manager with edit rights is assignable, but rights can change.
+        cr_id = await _raised(client, env)
+        await _reassign_in_db(db, cr_id, env["viewer"])
+        resp = await _post(client, env["viewer"], cr_id, "resolve")
         assert resp.status_code == 403
         assert (await _stored_attributes(db, env["card"]))["riskLevel"] == "low"
-        todo = await db.get(Todo, uuid.UUID(todo_id))
-        await db.refresh(todo)
-        assert todo.status == "open"
+        cr = await db.get(ChangeRequest, uuid.UUID(cr_id))
+        await db.refresh(cr)
+        assert cr.status == "open"
+
+    async def test_a_manager_resolves_a_request_assigned_to_someone_else(self, client, db, env):
+        resp = await _request(client, env["member"], env["card"], {"riskLevel": "high"})
+        resolved = await _post(client, env["admin"], resp.json()["id"], "resolve")
+        assert resolved.status_code == 200
 
     async def test_resolving_twice_is_409(self, client, db, env):
-        todo_id = await _raised(client, env)
-        url = f"/api/v1/todos/{todo_id}/resolve"
-        assert (
-            await client.post(url, json={}, headers=auth_headers(env["admin"]))
-        ).status_code == 200
-        resp = await client.post(url, json={}, headers=auth_headers(env["admin"]))
-        assert resp.status_code == 409
+        cr_id = await _raised(client, env)
+        assert (await _post(client, env["admin"], cr_id, "resolve")).status_code == 200
+        assert (await _post(client, env["admin"], cr_id, "resolve")).status_code == 409
 
     async def test_an_in_progress_request_resolves(self, client, db, env):
-        todo_id = await _raised(client, env)
-        await client.patch(
-            f"/api/v1/todos/{todo_id}",
-            json={"status": "in_progress"},
-            headers=auth_headers(env["admin"]),
-        )
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["admin"])
-        )
-        assert resp.status_code == 200
-
-    async def test_a_plain_task_cannot_be_resolved(self, client, db, env):
-        resp = await client.post(
-            f"/api/v1/cards/{env['card'].id}/todos",
-            json={"description": "x", "assigned_to": str(env["admin"].id)},
-            headers=auth_headers(env["admin"]),
-        )
-        resp = await client.post(
-            f"/api/v1/todos/{resp.json()['id']}/resolve",
-            json={},
-            headers=auth_headers(env["admin"]),
-        )
-        assert resp.status_code == 400
+        cr_id = await _raised(client, env)
+        await _patch(client, env["admin"], cr_id, status="in_progress")
+        assert (await _post(client, env["admin"], cr_id, "resolve")).status_code == 200
 
     async def test_a_value_no_longer_valid_is_refused_and_the_request_stays_open(
         self, client, db, env
     ):
-        todo_id = await _raised(client, env)
+        cr_id = await _raised(client, env)
         # The option was removed from the type after the request was raised.
-        todo = await db.get(Todo, uuid.UUID(todo_id))
-        todo.proposed_changes = {"riskLevel": {"old": "low", "new": "gone"}}
+        cr = await db.get(ChangeRequest, uuid.UUID(cr_id))
+        cr.proposed_changes = {"riskLevel": {"old": "low", "new": "gone"}}
         await db.flush()
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["admin"])
-        )
+        resp = await _post(client, env["admin"], cr_id, "resolve")
         assert resp.status_code == 422
         assert (await _stored_attributes(db, env["card"]))["riskLevel"] == "low"
 
     async def test_an_archived_card_is_not_changed(self, client, db, env):
-        todo_id = await _raised(client, env)
+        cr_id = await _raised(client, env)
         env["card"].status = "ARCHIVED"
         await db.flush()
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["admin"])
-        )
-        assert resp.status_code == 400
+        assert (await _post(client, env["admin"], cr_id, "resolve")).status_code == 400
+
+    async def test_an_unknown_request_is_404(self, client, db, env):
+        assert (await _post(client, env["admin"], str(uuid.uuid4()), "resolve")).status_code == 404
 
 
 class TestReject:
     async def test_needs_a_reason(self, client, db, env):
-        todo_id = await _raised(client, env)
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/reject",
-            json={"note": "  "},
-            headers=auth_headers(env["admin"]),
-        )
-        assert resp.status_code == 400
+        cr_id = await _raised(client, env)
+        assert (await _post(client, env["admin"], cr_id, "reject", note="  ")).status_code == 400
 
     async def test_closes_without_touching_the_card(self, client, db, env):
-        todo_id = await _raised(client, env)
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/reject",
-            json={"note": "Risk is still low"},
-            headers=auth_headers(env["admin"]),
-        )
+        cr_id = await _raised(client, env)
+        resp = await _post(client, env["admin"], cr_id, "reject", note="Risk is still low")
         assert resp.status_code == 200
         assert resp.json()["status"] == "rejected"
         assert resp.json()["resolution_note"] == "Risk is still low"
         assert (await _stored_attributes(db, env["card"]))["riskLevel"] == "low"
 
-    async def test_only_the_assignee_or_an_admin(self, client, db, env):
-        todo_id = await _raised(client, env)
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/reject",
-            json={"note": "No"},
-            headers=auth_headers(env["viewer"]),
+    async def test_only_the_assignee_or_a_manager(self, client, db, env):
+        cr_id = await _raised(client, env)
+        assert (await _post(client, env["viewer"], cr_id, "reject", note="No")).status_code == 403
+
+
+class TestDelete:
+    async def test_the_requester_withdraws_an_active_request(self, client, db, env):
+        cr_id = await _raised(client, env)
+        resp = await client.delete(
+            f"{API}/change-requests/{cr_id}", headers=auth_headers(env["member"])
+        )
+        assert resp.status_code == 204
+        assert await _rows(db) == []
+
+    async def test_a_closed_request_is_not_withdrawn(self, client, db, env):
+        cr_id = await _raised(client, env)
+        await _post(client, env["admin"], cr_id, "reject", note="No")
+        resp = await client.delete(
+            f"{API}/change-requests/{cr_id}", headers=auth_headers(env["member"])
+        )
+        assert resp.status_code == 409
+
+    async def test_the_assignee_cannot_delete_it_without_the_permission(self, client, db, env):
+        cr_id = await _raised(client, env)
+        await _reassign_in_db(db, cr_id, env["viewer"])
+        resp = await client.delete(
+            f"{API}/change-requests/{cr_id}", headers=auth_headers(env["viewer"])
         )
         assert resp.status_code == 403
 
-    async def test_unknown_todo_is_404(self, client, db, env):
-        resp = await client.post(
-            f"/api/v1/todos/{uuid.uuid4()}/reject",
-            json={"note": "No"},
-            headers=auth_headers(env["admin"]),
+    async def test_a_manager_deletes_any(self, client, db, env):
+        cr_id = await _raised(client, env)
+        await _post(client, env["admin"], cr_id, "reject", note="No")
+        resp = await client.delete(
+            f"{API}/change-requests/{cr_id}", headers=auth_headers(env["admin"])
         )
-        assert resp.status_code == 404
+        assert resp.status_code == 204
+
+    async def test_deleting_the_card_deletes_its_requests(self, client, db, env):
+        await _raised(client, env)
+        await db.delete(env["card"])
+        await db.flush()
+        db.expire_all()
+        assert await _rows(db) == []
 
 
 class TestReads:
+    async def _list(self, client, user, **params) -> list[dict]:
+        resp = await client.get(f"{API}/change-requests", params=params, headers=auth_headers(user))
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    async def test_scopes(self, client, db, env):
+        cr_id = await _raised(client, env)
+        assert [r["id"] for r in await self._list(client, env["member"])] == [cr_id]
+        assert await self._list(client, env["member"], scope="assigned") == []
+        assert [r["id"] for r in await self._list(client, env["member"], scope="requested")] == [
+            cr_id
+        ]
+        assert [r["id"] for r in await self._list(client, env["admin"], scope="assigned")] == [
+            cr_id
+        ]
+        assert await self._list(client, env["viewer"]) == []
+
+    async def test_all_needs_the_permission(self, client, db, env):
+        cr_id = await _raised(client, env)
+        resp = await client.get(
+            f"{API}/change-requests?scope=all", headers=auth_headers(env["member"])
+        )
+        assert resp.status_code == 403
+        assert [r["id"] for r in await self._list(client, env["admin"], scope="all")] == [cr_id]
+
+    async def test_an_unknown_scope_is_422(self, client, db, env):
+        resp = await client.get(
+            f"{API}/change-requests?scope=everyone", headers=auth_headers(env["admin"])
+        )
+        assert resp.status_code == 422
+
     async def test_status_groups(self, client, db, env):
         started = await _raised(client, env)
-        await client.patch(
-            f"/api/v1/todos/{started}",
-            json={"status": "in_progress"},
-            headers=auth_headers(env["admin"]),
-        )
+        await _patch(client, env["admin"], started, status="in_progress")
         closed = await _raised(client, env, changes={"website": "https://b.io"})
-        await client.post(
-            f"/api/v1/todos/{closed}/reject",
-            json={"note": "No"},
-            headers=auth_headers(env["admin"]),
-        )
-        active = await client.get(
-            "/api/v1/todos?assigned_only=true&status=active", headers=auth_headers(env["admin"])
-        )
-        assert [t["id"] for t in active.json()] == [started]
-        done = await client.get(
-            "/api/v1/todos?assigned_only=true&status=closed", headers=auth_headers(env["admin"])
-        )
-        assert [t["id"] for t in done.json()] == [closed]
+        await _post(client, env["admin"], closed, "reject", note="No")
+        active = await self._list(client, env["admin"], scope="assigned", status="active")
+        assert [r["id"] for r in active] == [started]
+        done = await self._list(client, env["admin"], scope="assigned", status="closed")
+        assert [r["id"] for r in done] == [closed]
+        exact = await self._list(client, env["admin"], scope="assigned", status="rejected")
+        assert [r["id"] for r in exact] == [closed]
 
-    async def test_an_in_progress_request_counts_on_the_badge(self, client, db, env):
-        todo_id = await _raised(client, env)
-        await client.patch(
-            f"/api/v1/todos/{todo_id}",
-            json={"status": "in_progress"},
-            headers=auth_headers(env["admin"]),
-        )
+    async def test_a_request_on_a_hidden_card_is_left_out(self, client, db, env):
+        cr_id = await _raised(client, env)
+        await _reassign_in_db(db, cr_id, env["viewer"])
+        await _hide_application_from(db, "viewer")
+        assert await self._list(client, env["viewer"]) == []
         resp = await client.get(
-            "/api/v1/notifications/badge-counts", headers=auth_headers(env["admin"])
+            f"{API}/change-requests/{cr_id}", headers=auth_headers(env["viewer"])
         )
-        assert resp.json()["open_todos"] == 1
+        assert resp.status_code == 404
+        on_card = await client.get(
+            f"{API}/cards/{env['card'].id}/change-requests", headers=auth_headers(env["viewer"])
+        )
+        assert on_card.status_code == 404
+
+    async def test_one_request_reads_for_anyone_who_reads_the_card(self, client, db, env):
+        cr_id = await _raised(client, env)
+        resp = await client.get(
+            f"{API}/change-requests/{cr_id}", headers=auth_headers(env["viewer"])
+        )
+        assert resp.status_code == 200
+        assert resp.json()["id"] == cr_id
+        missing = await client.get(
+            f"{API}/change-requests/{uuid.uuid4()}", headers=auth_headers(env["viewer"])
+        )
+        assert missing.status_code == 404
+
+    async def test_the_card_lists_its_requests(self, client, db, env):
+        cr_id = await _raised(client, env)
+        resp = await client.get(
+            f"{API}/cards/{env['card'].id}/change-requests", headers=auth_headers(env["viewer"])
+        )
+        assert [r["id"] for r in resp.json()] == [cr_id]
+
+    async def test_the_badge_counts_active_requests_assigned_to_me(self, client, db, env):
+        cr_id = await _raised(client, env)
+        await _patch(client, env["admin"], cr_id, status="in_progress")
+        await _raised(client, env, changes={"website": "https://b.io"})
+        resp = await client.get(
+            f"{API}/notifications/badge-counts", headers=auth_headers(env["admin"])
+        )
+        assert resp.json()["open_change_requests"] == 2
+        assert resp.json()["open_todos"] == 0
 
     async def test_cost_values_are_hidden_from_a_reader_without_cost_access(self, client, db, env):
-        resp = await client.post(
-            f"/api/v1/cards/{env['card'].id}/todos",
-            json={
-                "description": "Budget cut",
-                "kind": "change_request",
-                "proposed_changes": {"costTotalAnnual": 500},
-            },
-            headers=auth_headers(env["admin"]),
-        )
+        resp = await _request(client, env["admin"], env["card"], {"costTotalAnnual": 500})
         assert resp.status_code == 201
-        await _reassign_in_db(db, resp.json()["id"], env["viewer"])
         assert resp.json()["proposed_changes"]["costTotalAnnual"]["new"] == 500
         listed = await client.get(
-            "/api/v1/todos?assigned_only=true", headers=auth_headers(env["viewer"])
+            f"{API}/cards/{env['card'].id}/change-requests", headers=auth_headers(env["viewer"])
         )
         assert listed.json()[0]["proposed_changes"] == {
             "costTotalAnnual": {"old": None, "new": None, "redacted": True}
         }
-        on_card = await client.get(
-            f"/api/v1/cards/{env['card'].id}/todos", headers=auth_headers(env["viewer"])
-        )
-        assert on_card.json()[0]["proposed_changes"]["costTotalAnnual"]["redacted"] is True
-
-    async def test_a_plain_task_reads_as_a_task(self, client, db, env):
-        resp = await client.post(
-            f"/api/v1/cards/{env['card'].id}/todos",
-            json={"description": "x"},
-            headers=auth_headers(env["admin"]),
-        )
-        assert resp.json()["kind"] == "task"
-        assert resp.json()["proposed_changes"] is None
 
     async def test_the_request_card_survives_the_dry_run(self, client, db, env):
         """The validation dry run is rolled back: the card row keeps its
         stored values, not the proposed ones."""
         await _raised(client, env)
-        card = (await db.execute(select(Card).where(Card.id == env["card"].id))).scalar_one()
-        await db.refresh(card)
-        assert card.attributes["riskLevel"] == "low"
-
-
-class TestHandlers:
-    """A change request can only be assigned to an admin."""
-
-    async def _handlers(self, client, env, user="member") -> list[dict]:
-        resp = await client.get(
-            f"/api/v1/cards/{env['card'].id}/change-request-handlers",
-            headers=auth_headers(env[user]),
-        )
-        assert resp.status_code == 200, resp.text
-        return resp.json()
-
-    async def test_lists_the_admins_and_nothing_more(self, client, db, env):
-        # The member has edit rights on the card, but is not an admin.
-        handlers = await self._handlers(client, env, user="viewer")
-        assert [h["id"] for h in handlers] == [str(env["admin"].id)]
-        assert all(set(h) == {"id", "display_name"} for h in handlers)
-
-    async def test_an_inactive_admin_is_not_listed(self, client, db, env):
-        env["admin"].is_active = False
-        await db.flush()
-        assert await self._handlers(client, env) == []
-
-    async def test_a_custom_wildcard_role_counts_as_admin(self, client, db, env):
-        await create_role(db, key="superuser", label="Superuser", permissions={"*": True})
-        su = await create_user(db, email="su@test.com", role="superuser")
-        ids = {h["id"] for h in await self._handlers(client, env)}
-        assert ids == {str(env["admin"].id), str(su.id)}
-
-    async def test_a_stakeholder_with_edit_rights_is_not_listed(self, client, db, env):
-        await create_stakeholder_role_def(db, key="owner", permissions={"card.edit": True})
-        db.add(Stakeholder(card_id=env["card"].id, user_id=env["viewer"].id, role="owner"))
-        await db.flush()
-        ids = {h["id"] for h in await self._handlers(client, env)}
-        assert str(env["viewer"].id) not in ids
-
-    async def test_a_card_the_caller_cannot_read_is_404(self, client, db, env):
-        card_type = (
-            await db.execute(select(CardType).where(CardType.key == "Application"))
-        ).scalar_one()
-        card_type.role_permissions = {"viewer": {"inventory.view": False}}
-        await db.flush()
-        PermissionService.invalidate_type_permission_cache()
-        resp = await client.get(
-            f"/api/v1/cards/{env['card'].id}/change-request-handlers",
-            headers=auth_headers(env["viewer"]),
-        )
-        assert resp.status_code == 404
-
-    async def test_a_non_admin_assignee_is_refused(self, client, db, env):
-        # Edit rights on the card are not enough.
-        resp = await _request(
-            client,
-            env["member"],
-            env["card"],
-            {"riskLevel": "high"},
-            assigned_to=str(env["member"].id),
-        )
-        assert resp.status_code == 400
-        assert "admin" in resp.json()["detail"]
-        assert (await db.execute(select(Todo))).scalars().all() == []
-
-    async def test_a_malformed_assignee_is_refused(self, client, db, env):
-        resp = await _request(
-            client, env["member"], env["card"], {"riskLevel": "high"}, assigned_to="nope"
-        )
-        assert resp.status_code == 400
-
-    async def test_an_unassigned_request_is_allowed(self, client, db, env):
-        resp = await _request(client, env["member"], env["card"], {"riskLevel": "high"})
-        assert resp.status_code == 201
-
-    async def test_reassigning_checks_the_new_assignee(self, client, db, env):
-        todo_id = await _raised(client, env)
-        url = f"/api/v1/todos/{todo_id}"
-        headers = auth_headers(env["admin"])
-        refused = await client.patch(
-            url, json={"assigned_to": str(env["member"].id)}, headers=headers
-        )
-        assert refused.status_code == 400
-        admin2 = await create_user(db, email="admin2@test.com", role="admin")
-        moved = await client.patch(url, json={"assigned_to": str(admin2.id)}, headers=headers)
-        assert moved.status_code == 200
-        assert moved.json()["assigned_to"] == str(admin2.id)
-        cleared = await client.patch(url, json={"assigned_to": None}, headers=headers)
-        assert cleared.status_code == 200
-
-    async def test_a_plain_task_can_still_go_to_anyone(self, client, db, env):
-        resp = await client.post(
-            f"/api/v1/cards/{env['card'].id}/todos",
-            json={"description": "Read this", "assigned_to": str(env["viewer"].id)},
-            headers=auth_headers(env["admin"]),
-        )
-        assert resp.status_code == 201
-        patched = await client.patch(
-            f"/api/v1/todos/{resp.json()['id']}",
-            json={"assigned_to": str(env["viewer"].id)},
-            headers=auth_headers(env["admin"]),
-        )
-        assert patched.status_code == 200
+        assert (await _stored_attributes(db, env["card"]))["riskLevel"] == "low"
 
 
 class TestLifecycleAndLockedFields:
@@ -638,11 +685,7 @@ class TestLifecycleAndLockedFields:
         await db.refresh(env["card"])
         assert env["card"].lifecycle == {"active": "2024-01-01"}
 
-        resolved = await client.post(
-            f"/api/v1/todos/{resp.json()['id']}/resolve",
-            json={},
-            headers=auth_headers(env["admin"]),
-        )
+        resolved = await _post(client, env["admin"], resp.json()["id"], "resolve")
         assert resolved.status_code == 200, resolved.text
         await db.refresh(env["card"])
         assert env["card"].lifecycle == {"active": "2024-03-01", "phaseOut": "2027-06-30"}
@@ -657,13 +700,10 @@ class TestLifecycleAndLockedFields:
         }
 
     async def test_fields_and_dates_in_one_request(self, client, db, env):
-        todo_id = await _raised(
+        cr_id = await _raised(
             client, env, changes={"riskLevel": "high", "lifecycle.plan": "2023-01-01"}
         )
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["admin"])
-        )
-        assert resp.status_code == 200
+        assert (await _post(client, env["admin"], cr_id, "resolve")).status_code == 200
         await db.refresh(env["card"])
         assert env["card"].attributes["riskLevel"] == "high"
         assert env["card"].lifecycle["plan"] == "2023-01-01"
@@ -691,10 +731,10 @@ class TestLifecycleAndLockedFields:
         resp = await _request(client, env["member"], env["card"], {"timeModel": "invest"})
         assert resp.status_code == 400
         assert "cannot be changed through a change request" in resp.json()["detail"]
-        assert (await db.execute(select(Todo))).scalars().all() == []
+        assert await _rows(db) == []
 
     async def test_a_field_locked_after_raising_is_not_written(self, client, db, env):
-        todo_id = await _raised(client, env)
+        cr_id = await _raised(client, env)
         card_type = (
             await db.execute(select(CardType).where(CardType.key == "Application"))
         ).scalar_one()
@@ -705,8 +745,5 @@ class TestLifecycleAndLockedFields:
         ]
         card_type.fields_schema = schema
         await db.flush()
-        resp = await client.post(
-            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["admin"])
-        )
-        assert resp.status_code == 400
+        assert (await _post(client, env["admin"], cr_id, "resolve")).status_code == 400
         assert (await _stored_attributes(db, env["card"]))["riskLevel"] == "low"

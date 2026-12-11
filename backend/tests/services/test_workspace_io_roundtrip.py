@@ -4911,3 +4911,55 @@ async def test_an_invalid_policy_value_is_dropped_with_a_report_line(db):
     await db.refresh(widget)
     assert widget.approval_requires_fields is True
     assert widget.approval_min_data_quality == 60
+
+
+async def test_change_requests_roundtrip_with_their_users_by_email(db):
+    """A change request survives export → delete → re-import: its card, its
+    requester, assignee and resolver, and its proposed values; a re-import is
+    a no-op."""
+    from datetime import datetime, timezone
+
+    from app.models.change_request import ChangeRequest
+
+    admin = await create_user(db, email="cr-admin@test.com", role="admin")
+    member = await create_user(db, email="cr-member@test.com", role="admin")
+    await create_card_type(db, key="Application", label="Application")
+    card = await create_card(db, card_type="Application", name="Billing", user_id=admin.id)
+    changes = {"lifecycle.plan": {"old": None, "new": "2030-01-01"}}
+    cr = ChangeRequest(
+        card_id=card.id,
+        reason="Plan it",
+        status="resolved",
+        proposed_changes=changes,
+        requested_by=member.id,
+        assigned_to=admin.id,
+        resolved_by=admin.id,
+        resolution_note="Done",
+        resolved_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    )
+    db.add(cr)
+    await db.flush()
+    cr_id, card_id, admin_id, member_id = cr.id, card.id, admin.id, member.id
+
+    raw = await build_bundle(db)
+    await db.execute(delete(ChangeRequest))
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), admin)
+    assert result.total_failed == 0, result.as_dict()
+    db.expire_all()
+    restored = (
+        await db.execute(select(ChangeRequest).where(ChangeRequest.id == cr_id))
+    ).scalar_one()
+    assert restored.card_id == card_id
+    assert (restored.requested_by, restored.assigned_to, restored.resolved_by) == (
+        member_id,
+        admin_id,
+        admin_id,
+    )
+    assert restored.proposed_changes == changes
+    assert (restored.status, restored.resolution_note) == ("resolved", "Done")
+
+    again = await apply_bundle(db, parse_bundle(raw), admin)
+    section = next(s for s in again.sections if s.sheet == "ChangeRequests")
+    assert (section.created, section.updated, section.skipped) == (0, 0, 1)

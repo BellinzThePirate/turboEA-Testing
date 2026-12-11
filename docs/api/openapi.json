@@ -5182,7 +5182,7 @@
         "type": "object"
       },
       "ChangeRequestClose": {
-        "description": "Body of ``POST /todos/{id}/resolve`` and ``/reject``. Rejecting needs\nthe note (the reason); resolving takes one optionally.",
+        "description": "Body of ``/resolve`` and ``/reject``. Rejecting needs the note (the\nreason); resolving takes one optionally.",
         "properties": {
           "note": {
             "anyOf": [
@@ -5198,6 +5198,109 @@
           }
         },
         "title": "ChangeRequestClose",
+        "type": "object"
+      },
+      "ChangeRequestCreate": {
+        "description": "``proposed_changes`` is ``{key: proposed value}``, a key being a field\nof the card's type or ``lifecycle.<phase>``; the server checks each value\nand records the card's current one beside it.",
+        "properties": {
+          "assigned_to": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "proposed_changes": {
+            "additionalProperties": true,
+            "title": "Proposed Changes",
+            "type": "object"
+          },
+          "reason": {
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "proposed_changes"
+        ],
+        "title": "ChangeRequestCreate",
+        "type": "object"
+      },
+      "ChangeRequestUpdate": {
+        "properties": {
+          "assigned_to": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "open",
+                  "in_progress"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "ChangeRequestUpdate",
         "type": "object"
       },
       "ComplianceBundleOut": {
@@ -19147,15 +19250,6 @@
             ],
             "title": "Due Date"
           },
-          "kind": {
-            "default": "task",
-            "enum": [
-              "task",
-              "change_request"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
           "lead_time_days": {
             "anyOf": [
               {
@@ -19180,18 +19274,6 @@
               }
             ],
             "title": "Link"
-          },
-          "proposed_changes": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Proposed Changes"
           },
           "recurrence_interval": {
             "default": 1,
@@ -28899,10 +28981,10 @@
         ]
       }
     },
-    "/api/v1/cards/{card_id}/change-request-handlers": {
+    "/api/v1/cards/{card_id}/change-requests": {
       "get": {
-        "description": "Who a change request on this card can be assigned to: the active\nadmins. Least privilege: id and display name only.",
-        "operationId": "list_change_request_handlers_api_v1_cards__card_id__change_request_handlers_get",
+        "description": "Every request on one card, for anyone who can read the card.",
+        "operationId": "list_card_change_requests_api_v1_cards__card_id__change_requests_get",
         "parameters": [
           {
             "in": "path",
@@ -28935,9 +29017,59 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Change Request Handlers",
+        "summary": "List Card Change Requests",
         "tags": [
-          "todos"
+          "change-requests"
+        ]
+      },
+      "post": {
+        "description": "Raise a request. The requester needs only to be able to read the card.",
+        "operationId": "create_change_request_api_v1_cards__card_id__change_requests_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRequestCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Change Request",
+        "tags": [
+          "change-requests"
         ]
       }
     },
@@ -30290,6 +30422,318 @@
         "summary": "Create Todo",
         "tags": [
           "todos"
+        ]
+      }
+    },
+    "/api/v1/change-requests": {
+      "get": {
+        "description": "``mine``: assigned to or requested by the caller; ``assigned`` /\n``requested``: one of the two; ``all``: every request, for a\n``change_requests.manage`` holder. ``status`` is one status or a group:\n``active`` or ``closed``. Requests on cards the caller cannot read are\nleft out.",
+        "operationId": "list_change_requests_api_v1_change_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "mine",
+              "enum": [
+                "mine",
+                "assigned",
+                "requested",
+                "all"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Change Requests",
+        "tags": [
+          "change-requests"
+        ]
+      }
+    },
+    "/api/v1/change-requests/assignees": {
+      "get": {
+        "description": "Who a change request can be assigned to. Least privilege: id and\ndisplay name only.",
+        "operationId": "list_assignees_api_v1_change_requests_assignees_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Assignees",
+        "tags": [
+          "change-requests"
+        ]
+      }
+    },
+    "/api/v1/change-requests/{cr_id}": {
+      "delete": {
+        "operationId": "delete_change_request_api_v1_change_requests__cr_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cr_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cr Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Change Request",
+        "tags": [
+          "change-requests"
+        ]
+      },
+      "get": {
+        "operationId": "get_change_request_api_v1_change_requests__cr_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cr_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cr Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Change Request",
+        "tags": [
+          "change-requests"
+        ]
+      },
+      "patch": {
+        "operationId": "update_change_request_api_v1_change_requests__cr_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cr_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cr Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRequestUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Change Request",
+        "tags": [
+          "change-requests"
+        ]
+      }
+    },
+    "/api/v1/change-requests/{cr_id}/reject": {
+      "post": {
+        "description": "Close the request without changing the card; ``note`` is required.",
+        "operationId": "reject_change_request_api_v1_change_requests__cr_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cr_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cr Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRequestClose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject Change Request",
+        "tags": [
+          "change-requests"
+        ]
+      }
+    },
+    "/api/v1/change-requests/{cr_id}/resolve": {
+      "post": {
+        "description": "Apply the proposed values to the card and close the request.",
+        "operationId": "resolve_change_request_api_v1_change_requests__cr_id__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cr_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cr Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRequestClose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve Change Request",
+        "tags": [
+          "change-requests"
         ]
       }
     },
@@ -39078,7 +39522,7 @@
     },
     "/api/v1/notifications/badge-counts": {
       "get": {
-        "description": "Return counts for nav-bar badge dots: open todos and pending surveys.",
+        "description": "Return counts for nav-bar badge dots: open todos, pending surveys and\nactive change requests assigned to the caller.",
         "operationId": "badge_counts_api_v1_notifications_badge_counts_get",
         "responses": {
           "200": {
@@ -50087,108 +50531,6 @@
           }
         },
         "summary": "Promote Todo",
-        "tags": [
-          "todos"
-        ]
-      }
-    },
-    "/api/v1/todos/{todo_id}/reject": {
-      "post": {
-        "description": "Close a change request without changing the card. ``note`` (the\nreason) is required.",
-        "operationId": "reject_change_request_api_v1_todos__todo_id__reject_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "todo_id",
-            "required": true,
-            "schema": {
-              "title": "Todo Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangeRequestClose"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Reject Change Request",
-        "tags": [
-          "todos"
-        ]
-      }
-    },
-    "/api/v1/todos/{todo_id}/resolve": {
-      "post": {
-        "description": "Apply a change request's proposed values to its card and close it.\n\nNeeds the right to handle the request and the right to edit the card \u2014\nthe values are written by the resolver, through the card editor's own\nwrite path.",
-        "operationId": "resolve_change_request_api_v1_todos__todo_id__resolve_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "todo_id",
-            "required": true,
-            "schema": {
-              "title": "Todo Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangeRequestClose"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Resolve Change Request",
         "tags": [
           "todos"
         ]

@@ -294,6 +294,7 @@ export const SCREEN_INK = {
 
 export const NOTIFICATION_TYPE_COLORS = {
   todo_assigned: brand.primary, // #1976d2
+  change_request_assigned: brand.primary, // same family as todo_assigned
   change_request_closed: brand.primary, // same family as todo_assigned
   task_assigned: "#7b1fa2", // purple 700
   card_updated: "#ed6c02", // orange 800

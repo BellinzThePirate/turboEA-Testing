@@ -10,11 +10,12 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.card import Card
+from app.models.change_request import ChangeRequest
 from app.models.notification import Notification
 from app.models.survey import Survey, SurveyResponse
 from app.models.todo import Todo
 from app.models.user import User
-from app.services import notification_service
+from app.services import change_request_service, notification_service
 from app.services.card_read_scope import CardReadScope
 from app.services.permission_service import PermissionService
 
@@ -112,7 +113,8 @@ async def badge_counts(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Return counts for nav-bar badge dots: open todos and pending surveys."""
+    """Return counts for nav-bar badge dots: open todos, pending surveys and
+    active change requests assigned to the caller."""
     await PermissionService.require_permission(db, user, "notifications.manage")
     # Count only open todos *assigned to* the user — the badge represents
     # "things I need to do". Todos the user created for someone else live on
@@ -141,7 +143,20 @@ async def badge_counts(
         )
     ).scalar() or 0
 
-    return {"open_todos": open_todos, "pending_surveys": pending_surveys}
+    open_change_requests = (
+        await db.execute(
+            select(func.count(ChangeRequest.id)).where(
+                ChangeRequest.status.in_(change_request_service.ACTIVE_STATUSES),
+                ChangeRequest.assigned_to == user.id,
+            )
+        )
+    ).scalar() or 0
+
+    return {
+        "open_todos": open_todos,
+        "pending_surveys": pending_surveys,
+        "open_change_requests": open_change_requests,
+    }
 
 
 @router.patch("/{notification_id}/read")

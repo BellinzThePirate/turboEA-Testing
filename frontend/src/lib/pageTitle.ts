@@ -70,6 +70,7 @@ export const ROUTE_TITLES: RouteTitle[] = [
 
   // --- Personal -----------------------------------------------------------
   { path: "/todos", titleKey: "todos" },
+  { path: "/change-requests", titleKey: "changeRequests" },
   { path: "/surveys/:surveyId/respond/:cardId", titleKey: "pageTitles.survey" },
 
   // --- Reference catalogues -----------------------------------------------

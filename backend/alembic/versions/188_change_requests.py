@@ -1,18 +1,18 @@
-"""Change requests on todos: a todo that asks for a card's fields to change.
+"""Change requests: tickets asking for a card's fields to change.
 
-Five columns on ``todos``:
+One new table, ``change_requests``:
 
-- ``kind`` String(20) NOT NULL default ``task`` — ``task`` is every todo that
-  existed before (plain, recurring and system todos); ``change_request`` is a
-  ticket naming fields of its card with the values the requester proposes;
-- ``proposed_changes`` JSONB nullable — ``{field_key: {"old": v, "new": v}}``,
-  ``old`` being the card's value when the request was raised;
-- ``resolution_note`` Text nullable — what the handler wrote on resolving or
-  rejecting;
-- ``resolved_by`` UUID FK users (SET NULL) nullable, ``resolved_at`` nullable.
+- ``card_id`` FK cards (CASCADE), the card to change;
+- ``reason`` Text, why the requester wants it;
+- ``status`` String(20) default ``open`` — open, in_progress, resolved,
+  rejected;
+- ``proposed_changes`` JSONB — ``{key: {"old": v, "new": v}}``, ``old`` being
+  the card's value when the request was raised;
+- ``requested_by`` / ``assigned_to`` / ``resolved_by`` FK users (SET NULL);
+- ``due_date``, ``resolution_note``, ``resolved_at``, ``created_at`` /
+  ``updated_at``.
 
-Every existing row becomes a ``task``, so nothing changes for them. The
-workflow lives in ``app/services/todo_change_request_service.py``.
+The workflow lives in ``app/services/change_request_service.py``.
 
 Revision ID: 188
 Revises: 187
@@ -31,28 +31,47 @@ branch_labels: Union[str, None] = None
 depends_on: Union[str, None] = None
 
 
-def upgrade() -> None:
-    op.add_column(
-        "todos",
-        sa.Column("kind", sa.String(20), nullable=False, server_default="task"),
+def _user_fk(name: str, *, index: bool = False) -> sa.Column:
+    return sa.Column(
+        name,
+        UUID(as_uuid=True),
+        sa.ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=index,
     )
-    op.add_column("todos", sa.Column("proposed_changes", JSONB(), nullable=True))
-    op.add_column("todos", sa.Column("resolution_note", sa.Text(), nullable=True))
-    op.add_column(
-        "todos",
+
+
+def upgrade() -> None:
+    op.create_table(
+        "change_requests",
+        sa.Column("id", UUID(as_uuid=True), primary_key=True),
         sa.Column(
-            "resolved_by",
+            "card_id",
             UUID(as_uuid=True),
-            sa.ForeignKey("users.id", ondelete="SET NULL"),
-            nullable=True,
+            sa.ForeignKey("cards.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
+        sa.Column("reason", sa.Text(), nullable=False),
+        sa.Column("status", sa.String(20), nullable=False, server_default="open"),
+        sa.Column("proposed_changes", JSONB(), nullable=False),
+        _user_fk("requested_by", index=True),
+        _user_fk("assigned_to"),
+        sa.Column("due_date", sa.Date(), nullable=True),
+        sa.Column("resolution_note", sa.Text(), nullable=True),
+        _user_fk("resolved_by"),
+        sa.Column("resolved_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
         ),
     )
-    op.add_column("todos", sa.Column("resolved_at", sa.DateTime(timezone=True), nullable=True))
+    op.create_index(
+        "ix_change_requests_assigned_to_status", "change_requests", ["assigned_to", "status"]
+    )
 
 
 def downgrade() -> None:
-    op.drop_column("todos", "resolved_at")
-    op.drop_column("todos", "resolved_by")
-    op.drop_column("todos", "resolution_note")
-    op.drop_column("todos", "proposed_changes")
-    op.drop_column("todos", "kind")
+    op.drop_table("change_requests")

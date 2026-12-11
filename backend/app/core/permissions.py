@@ -91,6 +91,14 @@ APP_PERMISSIONS: dict[str, dict] = {
             "surveys.manage": "Create, edit, and delete surveys, view results",
         },
     },
+    "change_requests": {
+        "label": "Change Requests",
+        "permissions": {
+            "change_requests.manage": (
+                "See and handle every change request, and be assigned change requests"
+            ),
+        },
+    },
     "soaw": {
         "label": "SoAW",
         "permissions": {
@@ -602,6 +610,7 @@ BPM_ADMIN_PERMISSIONS: dict[str, bool] = {
     "reports.portfolio": True,
     "surveys.respond": True,
     "surveys.manage": False,
+    "change_requests.manage": False,
     "soaw.view": True,
     "soaw.manage": True,
     "soaw.sign": True,
@@ -686,6 +695,7 @@ MEMBER_PERMISSIONS: dict[str, bool] = {
     "reports.portfolio": True,
     "surveys.respond": True,
     "surveys.manage": False,
+    "change_requests.manage": False,
     "soaw.view": True,
     "soaw.manage": True,
     "soaw.sign": True,
@@ -770,6 +780,7 @@ VIEWER_PERMISSIONS: dict[str, bool] = {
     "reports.portfolio": True,
     "surveys.respond": True,
     "surveys.manage": False,
+    "change_requests.manage": False,
     "soaw.view": True,
     "soaw.manage": False,
     "soaw.sign": False,

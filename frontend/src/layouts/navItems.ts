@@ -53,6 +53,7 @@ export const NAV_ITEM_DEFS: NavItemDef[] = [
   // with none installed this stays a plain top-level link.
   { labelKey: "grc", icon: "policy", path: "/grc", children: [] },
   { labelKey: "todos", icon: "checklist", path: "/todos" },
+  { labelKey: "changeRequests", icon: "rule", path: "/change-requests" },
 ];
 
 /**

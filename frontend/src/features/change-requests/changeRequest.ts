@@ -1,15 +1,10 @@
 import type { TFunction } from "i18next";
 import { PHASES } from "@/lib/lifecyclePhases";
-import type { Card, FieldDef, Todo } from "@/types";
-
-/** A change request: a todo asking for fields of its card to change. */
-export function isChangeRequest(todo: Pick<Todo, "kind">): boolean {
-  return todo.kind === "change_request";
-}
+import type { Card, ChangeRequest, FieldDef } from "@/types";
 
 /** Statuses a change request is still being worked in. */
-export function isActiveRequest(todo: Pick<Todo, "status">): boolean {
-  return todo.status === "open" || todo.status === "in_progress";
+export function isActiveRequest(request: Pick<ChangeRequest, "status">): boolean {
+  return request.status === "open" || request.status === "in_progress";
 }
 
 const LIFECYCLE_PREFIX = "lifecycle.";

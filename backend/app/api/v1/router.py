@@ -14,6 +14,7 @@ from app.api.v1 import (
     capability_catalogue,
     card_logos,
     cards,
+    change_requests,
     comments,
     custom_locales,
     dashboards,
@@ -69,6 +70,7 @@ api_router.include_router(relations.router)
 api_router.include_router(stakeholders.router)
 api_router.include_router(comments.router)
 api_router.include_router(todos.router)
+api_router.include_router(change_requests.router)
 api_router.include_router(tags.router)
 api_router.include_router(documents.router)
 api_router.include_router(bookmarks.router)

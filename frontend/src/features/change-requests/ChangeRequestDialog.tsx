@@ -25,13 +25,13 @@ import {
   FieldValue,
   isWriteLockedField,
 } from "@/features/cards/sections/cardDetailUtils";
-import type { Card, DocumentUserRef, FieldDef, Todo } from "@/types";
+import type { Card, ChangeRequest, DocumentUserRef, FieldDef } from "@/types";
 import { lifecycleFields, requestableValues, sameValue } from "./changeRequest";
 
 interface Props {
   open: boolean;
   onClose: () => void;
-  onCreated: (todo: Todo) => void;
+  onCreated: (request: ChangeRequest) => void;
   /** The card the request is about. When given, type and card are fixed.
    *  Read once: mount the dialog while it is open, so every opening starts
    *  from an empty form. */
@@ -66,12 +66,9 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
     keepPreviousData: false,
   });
   const current = useMemo(() => requestableValues(cardData), [cardData]);
-  // Only admins can be assigned a change request. The server refuses anyone
-  // else.
-  const { data: handlers } = useApiQuery<DocumentUserRef[]>(
-    card ? `/cards/${card.id}/change-request-handlers` : null,
-    { keepPreviousData: false },
-  );
+  // Only people who manage change requests can be assigned one. The server
+  // refuses anyone else.
+  const { data: assignees } = useApiQuery<DocumentUserRef[]>("/change-requests/assignees");
 
   const cardType = types.find((ct) => ct.key === typeKey);
   // Only the fields a person may type into: never a read-only, calculated or
@@ -93,14 +90,12 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
   const chooseType = (key: string) => {
     setTypeKey(key);
     setCard(null);
-    setAssignee("");
     setFieldKeys([]);
     setValues({});
   };
 
   const chooseCard = (next: CardOption | null) => {
     setCard(next);
-    setAssignee("");
     setFieldKeys([]);
     setValues({});
   };
@@ -123,13 +118,12 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
     setError("");
     try {
       const payload: Record<string, unknown> = {
-        kind: "change_request",
-        description: reason.trim(),
+        reason: reason.trim(),
         proposed_changes: Object.fromEntries(fieldKeys.map((k) => [k, values[k] ?? null])),
       };
       if (assignee) payload.assigned_to = assignee;
       if (dueDate) payload.due_date = dueDate;
-      const created = await api.post<Todo>(`/cards/${card.id}/todos`, payload);
+      const created = await api.post<ChangeRequest>(`/cards/${card.id}/change-requests`, payload);
       onCreated(created);
       onClose();
     } catch (err) {
@@ -141,7 +135,7 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>{t("todos.changeRequest.new")}</DialogTitle>
+      <DialogTitle>{t("changeRequests.new")}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           {error && (
@@ -153,7 +147,7 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
             <TextField
               select
               size="small"
-              label={t("todos.changeRequest.cardType")}
+              label={t("changeRequests.cardType")}
               value={typeKey}
               onChange={(e) => chooseType(e.target.value)}
               disabled={!!fixedCard}
@@ -173,7 +167,7 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
               enabled={!!typeKey && !fixedCard}
               disabled={!typeKey || !!fixedCard}
               size="small"
-              label={t("todos.changeRequest.card")}
+              label={t("changeRequests.card")}
             />
           </Box>
 
@@ -190,7 +184,7 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
               return field ? fieldLabel(field) : key;
             }}
             renderInput={(params) => (
-              <TextField {...params} label={t("todos.changeRequest.fields")} />
+              <TextField {...params} label={t("changeRequests.fields")} />
             )}
           />
 
@@ -209,7 +203,7 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
               >
                 <Box>
                   <Typography variant="caption" color="text.secondary">
-                    {t("todos.changeRequest.currentValue", { field: fieldLabel(field) })}
+                    {t("changeRequests.currentValue", { field: fieldLabel(field) })}
                   </Typography>
                   <FieldValue field={field} value={current[key]} currencyFmt={fmt} />
                 </Box>
@@ -224,8 +218,8 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
           })}
 
           <TextField
-            label={t("todos.changeRequest.reason")}
-            placeholder={t("todos.changeRequest.reasonHint")}
+            label={t("changeRequests.reason")}
+            placeholder={t("changeRequests.reasonHint")}
             multiline
             minRows={2}
             value={reason}
@@ -234,16 +228,15 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
           <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2 }}>
             <Autocomplete
               size="small"
-              disabled={!card}
-              options={handlers ?? []}
+              options={assignees ?? []}
               getOptionLabel={(u) => u.display_name}
-              value={handlers?.find((u) => u.id === assignee) ?? null}
+              value={assignees?.find((u) => u.id === assignee) ?? null}
               onChange={(_, u) => setAssignee(u?.id ?? "")}
               renderInput={(params) => (
                 <TextField
                   {...params}
                   label={t("cards:todos.assignTo")}
-                  helperText={t("todos.changeRequest.assigneeHint")}
+                  helperText={t("changeRequests.assigneeHint")}
                 />
               )}
             />
@@ -256,7 +249,7 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
           </Box>
           {card && fieldKeys.length > 0 && unchanged && (
             <Typography variant="caption" color="text.secondary">
-              {t("todos.changeRequest.nothingChanged")}
+              {t("changeRequests.nothingChanged")}
             </Typography>
           )}
         </Stack>
@@ -264,7 +257,7 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
       <DialogActions>
         <Button onClick={onClose}>{t("actions.cancel")}</Button>
         <Button variant="contained" disabled={!canSubmit} onClick={submit}>
-          {t("todos.changeRequest.submit")}
+          {t("changeRequests.submit")}
         </Button>
       </DialogActions>
     </Dialog>

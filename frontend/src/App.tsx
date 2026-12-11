@@ -41,6 +41,7 @@ const DiagramsPage = lazy(() => import("@/features/diagrams/DiagramsPage"));
 const DiagramViewer = lazy(() => import("@/features/diagrams/DiagramViewer"));
 const DiagramEditor = lazy(() => import("@/features/diagrams/DiagramEditor"));
 const TodosPage = lazy(() => import("@/features/todos/TodosPage"));
+const ChangeRequestsPage = lazy(() => import("@/features/change-requests/ChangeRequestsPage"));
 const EaDeliveryReport = lazy(() => import("@/features/reports/EaDeliveryReport"));
 const SoAWEditor = lazy(() => import("@/features/ea-delivery/SoAWEditor"));
 const SoAWPreview = lazy(() => import("@/features/ea-delivery/SoAWPreview"));
@@ -215,6 +216,7 @@ function AppRoutes() {
                 <Route path="/grc" element={<ModuleGate module="grc"><GrcPage /></ModuleGate>} />
                 <Route path="/grc/risks/:id" element={<ModuleGate module="grc"><RiskDetailPage /></ModuleGate>} />
                 <Route path="/todos" element={<TodosPage />} />
+                <Route path="/change-requests" element={<ChangeRequestsPage />} />
                 <Route path="/surveys" element={<Navigate to="/todos?tab=surveys" />} />
                 <Route path="/surveys/:surveyId/respond/:cardId" element={<SurveyRespond />} />
                 <Route path="/admin/metamodel" element={<MetamodelAdmin />} />

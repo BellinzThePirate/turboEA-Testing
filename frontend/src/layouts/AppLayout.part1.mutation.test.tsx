@@ -163,7 +163,7 @@ function navEntries(): string[] {
 }
 
 const REPORTS_BUTTON = "[analyticsReportsexpand_more]";
-const CORE_BAR = ["/", "/inventory", REPORTS_BUTTON, "/bpm", "/ppm", "/diagrams", "/grc", "/todos"];
+const CORE_BAR = ["/", "/inventory", REPORTS_BUTTON, "/bpm", "/ppm", "/diagrams", "/grc", "/todos", "/change-requests"];
 const CORE_REPORTS = [
   "/reports/portfolio",
   "/reports/flexible-portfolio",
@@ -230,7 +230,7 @@ describe("AppLayout — permission helpers fail closed", () => {
     render(<Layout user={nobody} />);
 
     // `/` and `/todos` are the two intentionally ungated pages.
-    expect(navEntries()).toEqual(["/", "/todos"]);
+    expect(navEntries()).toEqual(["/", "/todos", "/change-requests"]);
     expect(screen.queryByRole("button", { name: /^add\s*Create$/ })).not.toBeInTheDocument();
     // No status request either: the license banner is for extension admins.
     expect(mockApi.callsOf("get", "/extensions/status")).toHaveLength(0);
@@ -341,6 +341,7 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
       "/diagrams",
       "/grc",
       "/todos",
+      "/change-requests",
     ]);
     const delivery = screen.getByRole("link", { name: /EA Delivery/ });
     expect(within(delivery).getByText("architecture")).toBeInTheDocument();
@@ -349,12 +350,12 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
   it("drops only GRC when GRC is off", () => {
     hookState.grc = { grcEnabled: false, grcLoaded: true };
     render(<Layout />);
-    expect(navEntries()).toEqual(["/", "/inventory", REPORTS_BUTTON, "/bpm", "/ppm", "/diagrams", "/todos"]);
+    expect(navEntries()).toEqual(["/", "/inventory", REPORTS_BUTTON, "/bpm", "/ppm", "/diagrams", "/todos", "/change-requests"]);
   });
 
   it("hides the Reports group from a role without its permission", () => {
     render(<Layout user={userWithPerms("inventory.view")} />);
-    expect(navEntries()).toEqual(["/", "/inventory", "/todos"]);
+    expect(navEntries()).toEqual(["/", "/inventory", "/todos", "/change-requests"]);
   });
 
   it("hides a top-level extension page from a role without the permission it declares", () => {
@@ -432,6 +433,7 @@ describe("AppLayout — extension routes in nav groups", () => {
       "/diagrams",
       "[policyGRCexpand_more]",
       "/todos",
+      "/change-requests",
     ]);
 
     await user.click(screen.getByRole("button", { name: /GRC/ }));

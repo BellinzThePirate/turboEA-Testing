@@ -20,6 +20,7 @@
   "delivery": "EA Delivery",
   "grc": "GRC",
   "todos": "Todos",
+  "changeRequests": "Change Requests",
   "admin": "Admin",
   "admin.metamodel": "Metamodel",
   "admin.usersAndRoles": "Users & Roles",

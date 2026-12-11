@@ -25,12 +25,14 @@ for the restricted reader.
 from __future__ import annotations
 
 import re
+import uuid
 
 import pytest
 from sqlalchemy import select
 
 from app.core.permissions import ALL_APP_PERMISSION_KEYS
 from app.models.card_type import CardType
+from app.models.change_request import ChangeRequest
 from app.models.custom_locale import CustomLocale
 from app.models.turbolens import TurboLensVendorAnalysis
 from app.services.permission_service import PermissionService
@@ -203,6 +205,15 @@ async def world(db, client):
         f"/api/v1/cards/{sentinel['id']}/todos",
         {"description": "Look at it", "assigned_to": str(reader.id)},
     )
+    # A change request on the hidden card, assigned to the restricted reader
+    # behind the API's back (only a manager is assignable): their own list and
+    # the request itself must still not show it.
+    change_request = await post(
+        f"/api/v1/cards/{sentinel['id']}/change-requests",
+        {"reason": "Plan it", "proposed_changes": {"lifecycle.plan": "2030-01-01"}},
+    )
+    cr_row = await db.get(ChangeRequest, uuid.UUID(change_request["id"]))
+    cr_row.assigned_to = reader.id
     await post(f"/api/v1/cards/{sentinel['id']}/comments", {"content": "note"})
     # Starred before the deny exists: a favourite outlives a later deny.
     resp = await client.post(f"/api/v1/favorites/{sentinel['id']}", headers=auth_headers(reader))
@@ -236,6 +247,7 @@ async def world(db, client):
             "entry_id": adr_version,
             "soaw_entry_id": soaw_version,
             "risk_id": risk["id"],
+            "cr_id": change_request["id"],
             "diagram_id": diagram["id"],
             "bm_id": bookmark["id"],
             "key": "Application",

@@ -875,16 +875,34 @@ export interface Todo {
   external_ref?: string;
   external_url?: string;
   external_source?: string;
-  /** `change_request`: a ticket asking for fields of its card to change.
-   *  Its status runs open → in_progress → resolved | rejected. */
-  kind?: "task" | "change_request";
-  /** {field_key: {old: value when requested, new: proposed value}}.
-   *  `redacted` (values null) when the reader may not see the cost field. */
-  proposed_changes?: Record<string, { old: unknown; new: unknown; redacted?: boolean }> | null;
-  resolution_note?: string | null;
-  resolved_by?: string | null;
-  resolver_name?: string | null;
-  resolved_at?: string | null;
+}
+
+export type ChangeRequestStatus = "open" | "in_progress" | "resolved" | "rejected";
+
+/** A ticket asking for fields or lifecycle dates of a card to change. */
+export interface ChangeRequest {
+  id: string;
+  card_id: string;
+  card_name: string | null;
+  card_type: string | null;
+  /** Why the requester wants the change. */
+  reason: string;
+  status: ChangeRequestStatus;
+  /** {key: {old: value when requested, new: proposed value}}; a key is a
+   *  field of the card's type or `lifecycle.<phase>`. `redacted` (values
+   *  null) when the reader may not see the cost field. */
+  proposed_changes: Record<string, { old: unknown; new: unknown; redacted?: boolean }>;
+  requested_by: string | null;
+  requester_name: string | null;
+  assigned_to: string | null;
+  assignee_name: string | null;
+  due_date: string | null;
+  resolution_note: string | null;
+  resolved_by: string | null;
+  resolver_name: string | null;
+  resolved_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
 }
 
 export interface TagGroup {
@@ -1370,6 +1388,7 @@ export interface DashboardKpiHistory {
 
 export type NotificationType =
   | "todo_assigned"
+  | "change_request_assigned"
   | "change_request_closed"
   | "card_updated"
   | "comment_added"
@@ -2161,6 +2180,7 @@ export interface SurveyRespondForm {
 export interface BadgeCounts {
   open_todos: number;
   pending_surveys: number;
+  open_change_requests?: number;
 }
 
 // ---------------------------------------------------------------------------

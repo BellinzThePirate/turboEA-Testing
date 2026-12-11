@@ -40,11 +40,12 @@ describe("hasItemsOrLoading", () => {
 });
 
 describe("cardTabKeys", () => {
-  it("gives a plain card the six tabs every card has", () => {
+  it("gives a plain card the seven tabs every card has", () => {
     expect(cardTabKeys(inputs())).toEqual([
       "card",
       "comments",
       "todos",
+      "changeRequests",
       "stakeholders",
       "resources",
       "history",
@@ -78,6 +79,7 @@ describe("cardTabKeys", () => {
       "soaw",
       "comments",
       "todos",
+      "changeRequests",
       "stakeholders",
       "resources",
       "history",
@@ -92,6 +94,7 @@ describe("cardTabKeys", () => {
       "card",
       "comments",
       "todos",
+      "changeRequests",
       "stakeholders",
       "resources",
       "history",
@@ -121,6 +124,7 @@ describe("cardTabKeys", () => {
       "card",
       "comments",
       "todos",
+      "changeRequests",
       "stakeholders",
       "resources",
       "adrs",
@@ -212,6 +216,7 @@ describe("tab keys and labels", () => {
       "tabs.soaw",
       "tabs.comments",
       "tabs.todos",
+      "tabs.changeRequests",
       "tabs.stakeholders",
       "tabs.resources",
       "tabs.adrs",

@@ -35,6 +35,7 @@ from app.models.architecture_decision_link import ArchitectureDecisionLink
 from app.models.architecture_decision_person import ArchitectureDecisionPerson
 from app.models.bookmark import Bookmark
 from app.models.card_logo import CardLogo
+from app.models.change_request import ChangeRequest
 from app.models.comment import Comment
 from app.models.custom_locale import CustomLocale, CustomLocaleString
 from app.models.diagram import Diagram
@@ -100,6 +101,12 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
         # An in-app link: /cards/{id}, /ppm/{id}?tab=…
         rewrite=remap.rewrite_todo_row,
         id_bearing_columns=("link",),
+    ),
+    EntitySection(
+        "ChangeRequests",
+        ChangeRequest,
+        card_fk_columns=("card_id",),
+        user_fk_columns=("requested_by", "assigned_to", "resolved_by"),
     ),
     EntitySection(
         "FileAttachments",

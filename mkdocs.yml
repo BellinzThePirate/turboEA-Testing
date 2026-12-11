@@ -102,6 +102,7 @@ plugins:
             GRC: GRC
             Risk Register: Registro de riesgos
             Tasks & Surveys: Tareas y encuestas
+            Change Requests: Solicitudes de cambio
             Notifications: Notificaciones
             Capability Catalogue: Catálogo de capacidades
             Process Catalogue: Catálogo de procesos
@@ -175,6 +176,7 @@ plugins:
             GRC: GRC
             Risk Register: Risikoregister
             Tasks & Surveys: Aufgaben und Umfragen
+            Change Requests: Änderungsanträge
             Notifications: Benachrichtigungen
             Capability Catalogue: Capability-Katalog
             Process Catalogue: Prozesskatalog
@@ -248,6 +250,7 @@ plugins:
             GRC: GRC
             Risk Register: Registre des risques
             Tasks & Surveys: Tâches et enquêtes
+            Change Requests: Demandes de modification
             Notifications: Notifications
             Capability Catalogue: Catalogue de capacités
             Process Catalogue: Catalogue de processus
@@ -321,6 +324,7 @@ plugins:
             GRC: GRC
             Risk Register: Registro dei rischi
             Tasks & Surveys: Attività e sondaggi
+            Change Requests: Richieste di modifica
             Notifications: Notifiche
             Capability Catalogue: Catalogo delle capacità
             Process Catalogue: Catalogo dei processi
@@ -394,6 +398,7 @@ plugins:
             GRC: GRC
             Risk Register: Registro de riscos
             Tasks & Surveys: Tarefas e pesquisas
+            Change Requests: Solicitações de alteração
             Notifications: Notificações
             Capability Catalogue: Catálogo de capacidades
             Process Catalogue: Catálogo de processos
@@ -467,6 +472,7 @@ plugins:
             GRC: GRC
             Risk Register: 风险登记册
             Tasks & Surveys: 任务与调查
+            Change Requests: 变更请求
             Notifications: 通知
             Capability Catalogue: 能力目录
             Process Catalogue: 流程目录
@@ -540,6 +546,7 @@ plugins:
             GRC: GRC
             Risk Register: Реестр рисков
             Tasks & Surveys: Задачи и опросы
+            Change Requests: Запросы на изменение
             Notifications: Уведомления
             Capability Catalogue: Каталог возможностей
             Process Catalogue: Каталог процессов
@@ -613,6 +620,7 @@ plugins:
             GRC: GRC
             Risk Register: Risikoregister
             Tasks & Surveys: Opgaver og undersøgelser
+            Change Requests: Ændringsanmodninger
             Notifications: Notifikationer
             Capability Catalogue: Kompetencekatalog
             Process Catalogue: Proceskatalog
@@ -686,6 +694,7 @@ plugins:
             GRC: GRC
             Risk Register: سجل المخاطر
             Tasks & Surveys: المهام والاستبيانات
+            Change Requests: طلبات التغيير
             Notifications: الإشعارات
             Capability Catalogue: كتالوج القدرات
             Process Catalogue: كتالوج العمليات
@@ -790,6 +799,7 @@ nav:
           - Value Stream Catalogue: guide/value-stream-catalogue.md
           - Principles Catalogue: guide/principles-catalogue.md
       - Tasks & Surveys: guide/tasks.md
+      - Change Requests: guide/change-requests.md
   - Administration:
       - admin/index.md
       - General Settings: admin/settings.md

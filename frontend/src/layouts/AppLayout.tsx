@@ -458,6 +458,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
           evt === "todo.created" ||
           evt === "todo.updated" ||
           evt === "todo.deleted" ||
+          evt?.startsWith("change_request.") ||
           evt === "survey.sent" ||
           evt === "survey.responded"
         ) {
@@ -519,7 +520,8 @@ export default function AppLayout({ children, user, onLogout }: Props) {
   };
 
   const hasBadge = (path?: string) =>
-    path === "/todos" && (badgeCounts.open_todos > 0 || badgeCounts.pending_surveys > 0);
+    (path === "/todos" && (badgeCounts.open_todos > 0 || badgeCounts.pending_surveys > 0)) ||
+    (path === "/change-requests" && (badgeCounts.open_change_requests ?? 0) > 0);
 
   // ── Mobile drawer ───────────────────────────────────────────────────────
 

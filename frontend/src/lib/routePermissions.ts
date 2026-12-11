@@ -120,6 +120,9 @@ export const INTENTIONALLY_UNGATED: string[] = [
   "/",
   // Personal surfaces. `todos.py` has no permission checks by design.
   "/todos",
+  // Anyone may raise a change request on a card they can read; the "All"
+  // list inside is gated on `change_requests.manage` by the API.
+  "/change-requests",
   "/surveys",
   // Pure <Navigate> redirects: the gate belongs at the destination, otherwise
   // Access denied renders at a URL the user never sees.

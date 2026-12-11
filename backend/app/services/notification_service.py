@@ -133,6 +133,7 @@ async def create_notification(
     allow_self_types = {
         "survey_request",
         "todo_assigned",
+        "change_request_assigned",
         "task_assigned",
         "risk_assigned",
         "process_flow_approval_requested",

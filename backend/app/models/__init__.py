@@ -17,6 +17,7 @@ from app.models.card_logo import CardLogo
 from app.models.card_type import CardType
 from app.models.card_type_category import CardTypeCategory
 from app.models.catalogue_cache import CatalogueCache
+from app.models.change_request import ChangeRequest
 from app.models.comment import Comment
 from app.models.compliance_regulation import ComplianceRegulation
 from app.models.custom_locale import CustomLocale, CustomLocaleString
@@ -147,6 +148,7 @@ __all__ = [
     "diagram_group_members",
     "SoAW",
     "CatalogueCache",
+    "ChangeRequest",
     "KpiSnapshot",
     "IdentityMap",
     "Migration",

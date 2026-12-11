@@ -8,14 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [2.242.0] - 2026-12-10
 
 ### Added
-- **Change requests** on My Tasks and on a card's Todos tab: ask for fields of a card to be updated, with the value you propose for each and the reason, and assign it to an administrator.
-- A change request moves through Open, In progress, Resolved and Rejected. Resolving writes the proposed values to the card as a normal edit, recorded in its History; rejecting needs a reason.
-- The requester is notified when their change request is resolved or rejected.
-- A change request can also ask for a card's lifecycle dates (Plan, Phase In, Active, Phase Out, End of Life) to be set or cleared.
+- **Change Requests** page and a **Change Requests** tab on every card: ask for fields or lifecycle dates of a card to be updated, with the value you propose for each and the reason, and assign the request to someone who manages change requests.
+- The page lists requests assigned to you, requested by you and, for managers, all requests, with an Active / Closed filter, search and a nav badge for active requests assigned to you.
+- A change request moves through Open, In progress, Resolved and Rejected. Resolving writes the proposed values to the card as a normal edit, recorded in its History; rejecting needs a reason. The requester can withdraw a request while it is active.
+- The assignee is notified when a change request is assigned to them, and the requester when it is resolved or rejected.
+- New **change_requests.manage** permission: see every change request, handle or delete any of them, and be assigned one (administrators by default).
 - A field can be kept out of change requests with the new **Not requestable through change requests** switch in the field editor; the TIME Model has it on by default.
-
-### Changed
-- Open and overdue todo counts, the nav badge and the Open filter on My Tasks include change requests in progress; the Done filter includes resolved and rejected ones.
 
 ## [2.241.2] - 2026-12-10
 

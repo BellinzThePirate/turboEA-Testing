@@ -16,6 +16,7 @@ export const CARD_TAB_KEYS = [
   "soaw",
   "comments",
   "todos",
+  "changeRequests",
   "stakeholders",
   "resources",
   "adrs",
@@ -35,6 +36,7 @@ export const CARD_TAB_LABEL_KEYS: Record<CardTabKey, string> = {
   soaw: "tabs.soaw",
   comments: "tabs.comments",
   todos: "tabs.todos",
+  changeRequests: "tabs.changeRequests",
   stakeholders: "tabs.stakeholders",
   resources: "tabs.resources",
   adrs: "tabs.adrs",
@@ -84,7 +86,7 @@ export function cardTabKeys(input: CardTabInputs): CardTabKey[] {
     keys.push("processFlow", "assessments");
   }
   if (input.cardType === "Initiative" && input.canViewSoaw) keys.push("soaw");
-  keys.push("comments", "todos", "stakeholders", "resources");
+  keys.push("comments", "todos", "changeRequests", "stakeholders", "resources");
   if (input.canViewAdr && (hasItemsOrLoading(input.adrCount) || input.canManageAdrLinks)) {
     keys.push("adrs");
   }
