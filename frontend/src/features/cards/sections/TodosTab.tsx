@@ -31,31 +31,14 @@ import type { RecurrenceUnit, Todo, User } from "@/types";
 import { defaultLeadTimeDays } from "@/lib/recurrence/leadTime";
 import { formatRecurrence, RECURRENCE_UNIT_OPTIONS } from "@/lib/recurrence/recurrenceLabel";
 import { STATUS_COLORS } from "@/theme/tokens";
-import ChangeRequestDialog from "@/features/todos/ChangeRequestDialog";
-import {
-  ChangeRequestActions,
-  ChangeRequestDetails,
-  ChangeRequestStatusChip,
-} from "@/features/todos/ChangeRequestPanel";
-import { isChangeRequest } from "@/features/todos/changeRequest";
 
 // ── Tab: Todos ──────────────────────────────────────────────────
 // Stryker disable next-line ObjectLiteral: spacing is presentation
 const LOAD_ERROR_SX = { mb: 1 } as const;
 
-function TodosTab({
-  fsId,
-  cardName = "",
-  cardType = "",
-}: {
-  fsId: string;
-  /** Name and type of the card, for the change request dialog. */
-  cardName?: string;
-  cardType?: string;
-}) {
+function TodosTab({ fsId }: { fsId: string }) {
   const { t } = useTranslation(["cards", "common"]);
   const [todos, setTodos] = useState<Todo[]>([]);
-  const [requestOpen, setRequestOpen] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newDesc, setNewDesc] = useState("");
@@ -188,18 +171,7 @@ function TodosTab({
 
   return (
     <Box>
-      <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1, mb: 1 }}>
-        {cardType && (
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<MaterialSymbol icon="rule" size={18} />}
-            sx={{ textTransform: "none" }}
-            onClick={() => setRequestOpen(true)}
-          >
-            {t("common:todos.changeRequest.newShort")}
-          </Button>
-        )}
+      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
         <Button
           variant="contained"
           size="small"
@@ -232,7 +204,6 @@ function TodosTab({
       <List dense>
         {todos.map((td) => {
           const scheduled = td.status === "scheduled";
-          const request = isChangeRequest(td);
           return (
             <ListItem
               key={td.id}
@@ -246,38 +217,28 @@ function TodosTab({
                 </IconButton>
               }
             >
-              {request ? (
-                // Closed by resolving or rejecting it, never ticked.
-                <Box sx={{ mr: 1, p: 0.625, display: "inline-flex", alignSelf: "flex-start" }}>
-                  <MaterialSymbol icon="rule" size={20} />
-                </Box>
-              ) : (
-                <IconButton
-                  size="small"
-                  onClick={() => (scheduled ? promote(td) : toggleStatus(td))}
-                  sx={{ mr: 1 }}
-                  title={scheduled ? t("todos.activateNow") : undefined}
-                >
-                  <MaterialSymbol
-                    icon={
-                      scheduled
-                        ? "event_upcoming"
-                        : td.status === "done"
-                          ? "check_circle"
-                          : "radio_button_unchecked"
-                    }
-                    size={20}
-                    color={td.status === "done" ? STATUS_COLORS.success : undefined}
-                  />
-                </IconButton>
-              )}
+              <IconButton
+                size="small"
+                onClick={() => (scheduled ? promote(td) : toggleStatus(td))}
+                sx={{ mr: 1 }}
+                title={scheduled ? t("todos.activateNow") : undefined}
+              >
+                <MaterialSymbol
+                  icon={
+                    scheduled
+                      ? "event_upcoming"
+                      : td.status === "done"
+                        ? "check_circle"
+                        : "radio_button_unchecked"
+                  }
+                  size={20}
+                  color={td.status === "done" ? STATUS_COLORS.success : undefined}
+                />
+              </IconButton>
               <ListItemText
                 primary={<LinkifiedText text={td.description} />}
-                secondaryTypographyProps={{ component: "div" }}
                 secondary={
-                  <>
                   <Box component="span" sx={{ display: "flex", gap: 1, mt: 0.25, flexWrap: "wrap" }}>
-                    {request && <ChangeRequestStatusChip status={td.status} />}
                     {td.assignee_name && (
                       <Chip
                         size="small"
@@ -344,13 +305,6 @@ function TodosTab({
                       />
                     )}
                   </Box>
-                  {request && (
-                    <>
-                      <ChangeRequestDetails todo={td} />
-                      <ChangeRequestActions todo={td} onChanged={load} />
-                    </>
-                  )}
-                  </>
                 }
                 sx={{
                   textDecoration: td.status === "done" ? "line-through" : "none",
@@ -365,15 +319,6 @@ function TodosTab({
           </Typography>
         )}
       </List>
-
-      {requestOpen && (
-        <ChangeRequestDialog
-          open
-          card={{ id: fsId, name: cardName, type: cardType }}
-          onClose={() => setRequestOpen(false)}
-          onCreated={load}
-        />
-      )}
 
       {/* Add Todo Dialog */}
       <Dialog

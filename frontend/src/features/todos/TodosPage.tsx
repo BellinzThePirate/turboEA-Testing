@@ -20,7 +20,6 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
 import Badge from "@mui/material/Badge";
 import Alert from "@mui/material/Alert";
-import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import { useTheme } from "@mui/material/styles";
 import MaterialSymbol from "@/components/MaterialSymbol";
@@ -32,13 +31,6 @@ import { formatRecurrence } from "@/lib/recurrence/recurrenceLabel";
 import { STATUS_COLORS, WARNING_STRONG_COLOR, brand } from "@/theme/tokens";
 import type { RecurrenceUnit, Todo, TodoOrigin, MySurveyItem } from "@/types";
 import { ORIGIN_META, ORIGIN_ORDER, originOf, type OriginMeta } from "./originMeta";
-import ChangeRequestDialog from "./ChangeRequestDialog";
-import {
-  ChangeRequestActions,
-  ChangeRequestDetails,
-  ChangeRequestStatusChip,
-} from "./ChangeRequestPanel";
-import { isChangeRequest } from "./changeRequest";
 import {
   applyTodoView,
   countByOrigin,
@@ -85,17 +77,6 @@ function savePrefs(prefs: TodosPrefs) {
 
 type StatusFilter = "open" | "upcoming" | "done" | "all";
 
-/** The server's `?status=` for a filter: "open" is every todo still to act
- *  on (a change request in progress included), "done" every finished one (a
- *  resolved or rejected request included), "upcoming" the dormant scheduled
- *  occurrences; "all" sends none. */
-const STATUS_PARAM: Record<StatusFilter, string | null> = {
-  open: "active",
-  upcoming: "scheduled",
-  done: "closed",
-  all: null,
-};
-
 function TodosPanel() {
   const { t } = useTranslation(["common", "cards"]);
   const theme = useTheme();
@@ -121,9 +102,6 @@ function TodosPanel() {
   const [collapsed, setCollapsed] = useState<ReadonlySet<TodoOrigin>>(
     () => new Set(loadPrefs().collapsed),
   );
-  const [requestOpen, setRequestOpen] = useState(false);
-  // Bumped after a request is raised, to reload the list it may belong to.
-  const [reloadKey, setReloadKey] = useState(0);
 
   const currentStatus = tab === 0 ? assignedStatus : createdStatus;
   const setCurrentStatus = tab === 0 ? setAssignedStatus : setCreatedStatus;
@@ -133,8 +111,11 @@ function TodosPanel() {
   useAbortableEffect(
     async ({ signal, isCurrent }) => {
       const scope = tab === 0 ? "assigned_only=true" : "created_only=true";
-      const status = STATUS_PARAM[currentStatus];
-      const statusParam = status ? `&status=${status}` : "";
+      // "upcoming" maps to the dormant scheduled state; "all" omits the filter.
+      const statusParam =
+        currentStatus === "all"
+          ? ""
+          : `&status=${currentStatus === "upcoming" ? "scheduled" : currentStatus}`;
       setLoading(true);
       setLoadError("");
       try {
@@ -150,7 +131,7 @@ function TodosPanel() {
         if (isCurrent()) setLoading(false);
       }
     },
-    [tab, currentStatus, reloadKey],
+    [tab, currentStatus],
   );
 
   const originCounts = useMemo(() => countByOrigin(todos), [todos]);
@@ -196,12 +177,7 @@ function TodosPanel() {
     savePrefs({ sort: value, grouped, collapsed: [...collapsed] });
   };
 
-  const replaceTodo = (next: Todo) =>
-    setTodos((prev) => prev.map((td) => (td.id === next.id ? next : td)));
-
   const toggleStatus = async (todo: Todo) => {
-    // A change request is closed by resolving or rejecting it, never ticked.
-    if (isChangeRequest(todo)) return;
     setActionError("");
     try {
       // A scheduled (dormant) recurring occurrence isn't completable yet —
@@ -321,9 +297,6 @@ function TodosPanel() {
         </Tooltip>,
       );
     }
-    if (isChangeRequest(todo)) {
-      items.push(<ChangeRequestStatusChip key="request" status={todo.status} />);
-    }
     if (todo.status === "scheduled") {
       items.push(
         <Box
@@ -370,23 +343,7 @@ function TodosPanel() {
         }}
       >
         <ListItem sx={{ alignItems: "flex-start" }}>
-          {isChangeRequest(todo) ? (
-            <Tooltip title={t("todos.changeRequest.badge")}>
-              <Box sx={{ mr: 1, p: 0.625, display: "inline-flex" }}>
-                <MaterialSymbol
-                  icon="rule"
-                  size={22}
-                  color={
-                    todo.status === "resolved"
-                      ? STATUS_COLORS.success
-                      : todo.status === "rejected"
-                        ? STATUS_COLORS.error
-                        : brand.primary
-                  }
-                />
-              </Box>
-            </Tooltip>
-          ) : todo.is_system ? (
+          {todo.is_system ? (
             <Tooltip title={todo.link ? t("todos.goToDocument") : ""}>
               <IconButton size="small" onClick={() => handleTodoAction(todo)} sx={{ mr: 1 }}>
                 <MaterialSymbol
@@ -448,12 +405,6 @@ function TodosPanel() {
                 {metaItems}
               </Typography>
             )}
-            {isChangeRequest(todo) && (
-              <>
-                <ChangeRequestDetails todo={todo} />
-                <ChangeRequestActions todo={todo} onChanged={replaceTodo} />
-              </>
-            )}
           </Box>
           {todo.due_date && (
             <Typography
@@ -480,27 +431,10 @@ function TodosPanel() {
 
   return (
     <>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1 }}>
-          <Tab label={t("todos.tabs.assignedToMe")} />
-          <Tab label={t("todos.tabs.createdByMe")} />
-        </Tabs>
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={<MaterialSymbol icon="add" size={18} />}
-          onClick={() => setRequestOpen(true)}
-        >
-          {t("todos.changeRequest.new")}
-        </Button>
-      </Box>
-      {requestOpen && (
-        <ChangeRequestDialog
-          open
-          onClose={() => setRequestOpen(false)}
-          onCreated={() => setReloadKey((k) => k + 1)}
-        />
-      )}
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
+        <Tab label={t("todos.tabs.assignedToMe")} />
+        <Tab label={t("todos.tabs.createdByMe")} />
+      </Tabs>
 
       {/* Quick origin filter — chips with per-origin counts over the loaded
           (tab/status-scoped) list. Multi-select; empty selection = all.

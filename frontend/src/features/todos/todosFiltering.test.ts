@@ -139,13 +139,6 @@ describe("isOverdue", () => {
     expect(isOverdue(makeTodo({ status: "done", due_date: "2020-01-01" }))).toBe(false);
     expect(isOverdue(makeTodo({ status: "open" }))).toBe(false);
   });
-
-  it("counts a change request being worked, never a closed one", () => {
-    expect(isOverdue(makeTodo({ status: "in_progress", due_date: "2020-01-01" }))).toBe(true);
-    expect(isOverdue(makeTodo({ status: "resolved", due_date: "2020-01-01" }))).toBe(false);
-    expect(isOverdue(makeTodo({ status: "rejected", due_date: "2020-01-01" }))).toBe(false);
-    expect(isOverdue(makeTodo({ status: "scheduled", due_date: "2020-01-01" }))).toBe(false);
-  });
 });
 
 describe("groupTodosByOrigin", () => {

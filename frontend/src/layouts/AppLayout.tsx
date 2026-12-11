@@ -458,8 +458,6 @@ export default function AppLayout({ children, user, onLogout }: Props) {
           evt === "todo.created" ||
           evt === "todo.updated" ||
           evt === "todo.deleted" ||
-          evt === "todo.resolved" ||
-          evt === "todo.rejected" ||
           evt === "survey.sent" ||
           evt === "survey.responded"
         ) {

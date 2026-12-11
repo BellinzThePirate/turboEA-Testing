@@ -72,16 +72,6 @@ class TodoConflictError(TodoError):
 
 TODO_ORIGINS = ("ppm", "risk", "adr", "soaw", "bpm", "extension", "manual")
 
-#: Statuses of a todo someone still has to act on. ``in_progress`` exists on
-#: change requests only; every "open todos" count and list reads this set.
-ACTIVE_STATUSES = ("open", "in_progress")
-#: Statuses of a finished todo: ``done`` for a task, ``resolved`` /
-#: ``rejected`` for a change request.
-CLOSED_STATUSES = ("done", "resolved", "rejected")
-#: The statuses a PATCH may give a change request; closing it goes through
-#: resolve / reject (todo_change_request_service).
-CHANGE_REQUEST_PATCH_STATUSES = ("open", "in_progress")
-
 
 def derive_origin(todo: Todo) -> str:
     """Computed provenance of a todo, for display and filtering.
@@ -160,7 +150,7 @@ def _event_payload(todo: Todo, actor: TodoActor, extra: dict[str, Any] | None = 
     return data
 
 
-async def publish_todo_event(
+async def _publish(
     db: AsyncSession,
     actor: TodoActor,
     event_type: str,
@@ -209,28 +199,10 @@ async def create_todo(
     external_ref: str | None = None,
     external_url: str | None = None,
     external_source: str | None = None,
-    kind: str = "task",
-    proposed_changes: dict | None = None,
 ) -> Todo:
     """Create a todo with the assignment notification and ``todo.created``
-    event. Flushes, never commits.
-
-    A change request (``kind="change_request"``) must name a card and carry
-    the ``proposed_changes`` its route already checked
-    (``todo_change_request_service.build_proposed_changes``); it never recurs.
-    """
+    event. Flushes, never commits."""
     recurring = recurrence_unit != "none"
-    if kind == "change_request":
-        if card_id is None:
-            raise TodoValidationError("A change request needs a card")
-        if not proposed_changes:
-            raise TodoValidationError("A change request needs at least one field")
-        if recurring:
-            raise TodoValidationError("A change request cannot recur")
-    elif kind != "task":
-        raise TodoValidationError(f"Unknown todo kind: {kind}")
-    elif proposed_changes is not None:
-        raise TodoValidationError("Only a change request carries proposed changes")
     # First occurrence always opens immediately — the user just created the
     # todo intending to act on it. Lead-time gating only applies to the
     # rolled-forward occurrences spawned on completion.
@@ -253,8 +225,6 @@ async def create_todo(
         external_ref=external_ref,
         external_url=external_url,
         external_source=external_source,
-        kind=kind,
-        proposed_changes=proposed_changes,
     )
     db.add(todo)
     await db.flush()
@@ -263,21 +233,8 @@ async def create_todo(
     if todo.assigned_to:
         await _notify_assigned(db, actor, todo)
 
-    await publish_todo_event(db, actor, "todo.created", todo)
+    await _publish(db, actor, "todo.created", todo)
     return todo
-
-
-def _check_change_request_patch(todo: Todo, changes: dict[str, Any]) -> None:
-    """A change request moves between open and in progress by PATCH; it is
-    closed only by resolving (which applies it) or rejecting it, and a closed
-    one stays closed. It never recurs."""
-    if "status" in changes:
-        if todo.status not in ACTIVE_STATUSES:
-            raise TodoConflictError("This change request is already closed")
-        if changes["status"] not in CHANGE_REQUEST_PATCH_STATUSES:
-            raise TodoValidationError("Resolve or reject a change request to close it")
-    if changes.get("recurrence_unit") not in (None, "none"):
-        raise TodoValidationError("A change request cannot recur")
 
 
 async def update_todo(
@@ -299,9 +256,6 @@ async def update_todo(
     # must be promoted to open first (via the daily loop or POST .../promote).
     if todo.status == "scheduled" and changes.get("status") == "done":
         raise TodoConflictError("Activate the scheduled todo before completing it")
-
-    if todo.kind == "change_request":
-        _check_change_request_patch(todo, changes)
 
     completing = changes.get("status") == "done" and todo.status != "done"
     was_open_recurring = completing and todo_recurrence_service.is_recurring(todo)
@@ -328,7 +282,7 @@ async def update_todo(
     if was_open_recurring:
         nxt = await todo_recurrence_service.roll_forward(db, todo=todo, actor_id=actor.user_id)
         if nxt is not None:
-            await publish_todo_event(db, actor, "todo.created", nxt, {"rolled_forward": True})
+            await _publish(db, actor, "todo.created", nxt, {"rolled_forward": True})
 
     # Notify new assignee if assignment changed (even if self-assigned)
     new_assignee = todo.assigned_to
@@ -345,7 +299,7 @@ async def update_todo(
         )
 
     event_type = "todo.completed" if completing else "todo.updated"
-    await publish_todo_event(db, actor, event_type, todo, {"changes": diff})
+    await _publish(db, actor, event_type, todo, {"changes": diff})
     return todo
 
 
@@ -374,13 +328,13 @@ async def promote_todo(db: AsyncSession, actor: TodoActor, todo: Todo) -> Todo:
             card_id=todo.card_id,
             actor_id=actor.user_id,
         )
-    await publish_todo_event(db, actor, "todo.promoted", todo)
+    await _publish(db, actor, "todo.promoted", todo)
     return todo
 
 
 async def delete_todo(db: AsyncSession, actor: TodoActor, todo: Todo) -> None:
     """Delete a todo, emitting ``todo.deleted`` first (the payload needs the
     row). Flushes, never commits."""
-    await publish_todo_event(db, actor, "todo.deleted", todo)
+    await _publish(db, actor, "todo.deleted", todo)
     await db.delete(todo)
     await db.flush()

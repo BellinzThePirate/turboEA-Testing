@@ -141,7 +141,7 @@ describe("TodosPage — page frame", () => {
     expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Done" })).toHaveAttribute("aria-pressed", "false");
     expect(api.get).toHaveBeenCalledWith(
-      "/todos?assigned_only=true&status=active",
+      "/todos?assigned_only=true&status=open",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
 
@@ -170,7 +170,7 @@ describe("TodosPage — requests", () => {
     const stale = deferred<Todo[]>();
     route({
       todos: (q) =>
-        q.includes("status=active")
+        q.includes("status=open")
           ? stale.promise
           : [{ id: "d1", description: "Finished review", status: "done", origin: "manual" }],
     });
@@ -196,11 +196,11 @@ describe("TodosPage — requests", () => {
 
     await user.click(screen.getByRole("tab", { name: "Created by me" }));
     await waitFor(() =>
-      expect(api.get).toHaveBeenCalledWith("/todos?created_only=true&status=active", expect.anything()),
+      expect(api.get).toHaveBeenCalledWith("/todos?created_only=true&status=open", expect.anything()),
     );
     await user.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() =>
-      expect(api.get).toHaveBeenCalledWith("/todos?created_only=true&status=closed", expect.anything()),
+      expect(api.get).toHaveBeenCalledWith("/todos?created_only=true&status=done", expect.anything()),
     );
     expect(screen.getByRole("button", { name: "Done" })).toHaveAttribute("aria-pressed", "true");
   });
@@ -388,7 +388,7 @@ describe("TodosPage — chips and view controls", () => {
   it("keeps the chip row while a selection is active, even when one origin remains", async () => {
     route({
       todos: (q) =>
-        q.includes("status=closed")
+        q.includes("status=done")
           ? [{ id: "md", description: "Finished doc", status: "done", origin: "manual" }]
           : [MANUAL, RISK],
     });

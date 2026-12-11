@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, String, Text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import Date, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDMixin
@@ -54,24 +54,9 @@ class Todo(Base, UUIDMixin, TimestampMixin):
     external_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     external_source: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
-    # --- Change requests ---------------------------------------------------
-    # ``task`` (every plain, recurring and system todo) or ``change_request``:
-    # a ticket asking for fields of its card to change. A change request's
-    # status runs open → in_progress → resolved | rejected; resolving writes
-    # ``proposed_changes`` onto the card (todo_change_request_service).
-    kind: Mapped[str] = mapped_column(String(20), default="task", server_default="task")
-    # {field_key: {"old": value when requested, "new": proposed value}}
-    proposed_changes: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
-    resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    resolved_by: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
-    resolved_at = mapped_column(DateTime(timezone=True), nullable=True)
-
     card = relationship("Card", lazy="noload")
     assignee = relationship("User", foreign_keys=[assigned_to], lazy="noload")
     creator = relationship("User", foreign_keys=[created_by], lazy="noload")
-    resolver = relationship("User", foreign_keys=[resolved_by], lazy="noload")
 
     __table_args__ = (
         Index("ix_todos_series_id", "series_id"),

@@ -91,7 +91,6 @@ from app.services.portfolio_payload import (
 )
 from app.services.ppm_fiscal_costs import load_fiscal_costs
 from app.services.stakeholder_filter_data import with_stakeholder_filter_data
-from app.services.todo_service import ACTIVE_STATUSES as ACTIVE_TODO_STATUSES
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -298,7 +297,7 @@ async def my_workspace_summary(
         await db.execute(
             select(func.count(Todo.id)).where(
                 Todo.assigned_to == user.id,
-                Todo.status.in_(ACTIVE_TODO_STATUSES),
+                Todo.status == "open",
             )
         )
     ).scalar() or 0
@@ -320,7 +319,7 @@ async def my_workspace_summary(
         await db.execute(
             select(func.count(Todo.id)).where(
                 Todo.assigned_to == user.id,
-                Todo.status.in_(ACTIVE_TODO_STATUSES),
+                Todo.status == "open",
                 Todo.due_date.is_not(None),
                 Todo.due_date < today,
             )
@@ -424,7 +423,7 @@ async def admin_dashboard_summary(
     overdue_todos_total = (
         await db.execute(
             select(func.count(Todo.id)).where(
-                Todo.status.in_(ACTIVE_TODO_STATUSES),
+                Todo.status == "open",
                 Todo.due_date.is_not(None),
                 Todo.due_date < today,
             )
@@ -646,7 +645,7 @@ async def admin_dashboard_summary(
     unassigned_todo_count = (
         await db.execute(
             select(func.count(Todo.id)).where(
-                Todo.status.in_(ACTIVE_TODO_STATUSES),
+                Todo.status == "open",
                 Todo.assigned_to.is_(None),
             )
         )
@@ -664,7 +663,7 @@ async def admin_dashboard_summary(
             )
             .join(User, User.id == Todo.assigned_to, isouter=True)
             .where(
-                Todo.status.in_(ACTIVE_TODO_STATUSES),
+                Todo.status == "open",
                 Todo.due_date.is_not(None),
                 Todo.due_date < today,
             )
