@@ -102,6 +102,18 @@ describe("ChangeRequestDetails", () => {
     expect(table).toHaveTextContent("b");
   });
 
+  it("names a lifecycle date by its phase", () => {
+    render(
+      <ChangeRequestDetails
+        todo={request({
+          proposed_changes: { "lifecycle.phaseOut": { old: null, new: "2027-06-30" } },
+        })}
+      />,
+    );
+    const row = screen.getByRole("row", { name: /Phase Out/ });
+    expect(row).toHaveTextContent("2027-06-30");
+  });
+
   it("never shows a redacted cost value", () => {
     render(
       <ChangeRequestDetails

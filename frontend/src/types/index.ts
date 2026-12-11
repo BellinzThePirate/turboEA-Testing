@@ -239,6 +239,9 @@ export interface FieldDef {
   required?: boolean;
   weight?: number;
   readonly?: boolean;
+  // The metamodel keeps this field out of change requests (the TIME model by
+  // default): nobody may propose a new value for it through one.
+  noChangeRequests?: boolean;
   group?: string;
   column?: 0 | 1;
   translations?: TranslationMap;

@@ -25,7 +25,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useFieldLabel } from "@/hooks/useResolveLabel";
 import { FieldValue, safeString } from "@/features/cards/sections/cardDetailUtils";
 import type { FieldDef, Todo } from "@/types";
-import { isActiveRequest } from "./changeRequest";
+import { isActiveRequest, lifecycleFields } from "./changeRequest";
 
 const STATUS_CHIP: Record<string, { color: "default" | "info" | "success" | "error" }> = {
   open: { color: "default" },
@@ -55,9 +55,12 @@ export function ChangeRequestDetails({ todo }: { todo: Todo }) {
   const fieldLabel = useFieldLabel();
   const { fmt } = useCurrency();
   const fields = new Map<string, FieldDef>(
-    (types.find((ct) => ct.key === todo.card_type)?.fields_schema ?? [])
-      .flatMap((s) => s.fields)
-      .map((f) => [f.key, f]),
+    [
+      ...(types.find((ct) => ct.key === todo.card_type)?.fields_schema ?? []).flatMap(
+        (s) => s.fields,
+      ),
+      ...lifecycleFields(t),
+    ].map((f) => [f.key, f]),
   );
   const changes = Object.entries(todo.proposed_changes ?? {});
 

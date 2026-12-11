@@ -60,14 +60,14 @@ Each todo tracks:
 
 ### Change requests
 
-A **change request** is a todo that asks for fields of a card to be updated, like a ticket. Use it when you know a value is wrong or out of date but someone else should make (or approve) the change.
+A **change request** is a todo that asks for fields or lifecycle dates of a card to be updated, like a ticket. Use it when you know a value is wrong or out of date but someone else should make (or approve) the change.
 
 **Raising a request** — Click **New change request** at the top of this page, or **Request change** on a card's **Todos** tab (the card is then already filled in):
 
 1. Pick the **card type** and the **card**.
-2. Pick the **fields to change**. Each one shows the card's current value beside an editor for the value you propose. Read-only and calculated fields are not offered.
+2. Pick the **fields to change**. Each one shows the card's current value beside an editor for the value you propose. The list also offers the card's **lifecycle dates** (Plan, Phase In, Active, Phase Out, End of Life); leave a date empty to ask for it to be cleared. Read-only and calculated fields are not offered, nor fields your administrator keeps out of change requests (the **TIME Model** by default).
 3. Write the **reason**. It becomes the request's description.
-4. Choose whom to **assign** it to and, optionally, a **due date**, then click **Send request**. The list offers only people who can edit the card, since only they can apply the change.
+4. Choose whom to **assign** it to and, optionally, a **due date**, then click **Send request**. The list offers only administrators: a change request can be assigned to an admin and no one else.
 
 The values are checked the way the card editor checks them (a select option must exist, a URL must be valid), so a request that could never be applied is refused straight away. Asking for a change to a cost field needs permission to see costs.
 

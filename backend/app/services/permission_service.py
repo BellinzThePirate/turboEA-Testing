@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import VIEW_COSTS_CARD_PERMISSION, type_cell_decision, view_denied
@@ -23,9 +23,8 @@ from app.services.event_bus import request_impersonation
 def role_grants(perms: dict, type_cells: dict | None, permission: str) -> bool:
     """Whether a role's permissions grant ``permission`` on a card type whose
     override cells for that role are ``type_cells`` (``None``: no type, or no
-    cells). The one rule behind ``has_app_permission`` and
-    ``users_with_card_permission``: the wildcard always wins, then a stored
-    type cell decides, then the role's landscape-wide grant."""
+    cells). The rule behind ``has_app_permission``: the wildcard always wins,
+    then a stored type cell decides, then the role's landscape-wide grant."""
     if perms.get("*"):
         return True
     decision = type_cell_decision(type_cells, permission)
@@ -166,48 +165,6 @@ class PermissionService:
             overrides = await PermissionService.load_type_role_permissions(db, card_type_key)
             cells = overrides.get(role_key)
         return role_grants(role_data["permissions"], cells, permission)
-
-    @staticmethod
-    async def users_with_card_permission(
-        db: AsyncSession, card_id: UUID, app_permission: str, card_permission: str
-    ) -> list[User]:
-        """Every active user ``check_permission`` would admit on one card.
-
-        The set-based twin of ``check_permission(db, u, app_permission,
-        card_id, card_permission)`` — the roles that grant it on the card's type
-        (``role_grants``) plus the card's stakeholders whose role grants
-        ``card_permission`` — in one pass instead of one check per user. Reads
-        stored roles, never an impersonation: it answers for other people.
-        """
-        type_key = await PermissionService._card_type_key(db, card_id)
-        if not type_key:
-            return []
-        overrides = await PermissionService.load_type_role_permissions(db, type_key)
-        roles = (await db.execute(select(Role.key, Role.permissions))).all()
-        role_keys = [
-            key
-            for key, perms in roles
-            if role_grants(perms or {}, overrides.get(key), app_permission)
-        ]
-        stakeholder_rows = (
-            await db.execute(
-                select(Stakeholder.user_id, Stakeholder.role).where(Stakeholder.card_id == card_id)
-            )
-        ).all()
-        stakeholder_ids = set()
-        for user_id, role_key in stakeholder_rows:
-            perms = await PermissionService.stakeholder_role_permissions(db, type_key, role_key)
-            if perms and perms.get(card_permission):
-                stakeholder_ids.add(user_id)
-        result = await db.execute(
-            select(User)
-            .where(
-                User.is_active == True,  # noqa: E712
-                or_(User.role.in_(role_keys), User.id.in_(stakeholder_ids)),
-            )
-            .order_by(User.display_name)
-        )
-        return list(result.scalars().all())
 
     @staticmethod
     async def is_type_denied(db: AsyncSession, user: User, permission: str, type_key: str) -> bool:

@@ -28901,7 +28901,7 @@
     },
     "/api/v1/cards/{card_id}/change-request-handlers": {
       "get": {
-        "description": "Who a change request on this card can be assigned to: the active users\nwith edit rights on it. Least privilege: id and display name only.",
+        "description": "Who a change request on this card can be assigned to: the active\nadmins. Least privilege: id and display name only.",
         "operationId": "list_change_request_handlers_api_v1_cards__card_id__change_request_handlers_get",
         "parameters": [
           {

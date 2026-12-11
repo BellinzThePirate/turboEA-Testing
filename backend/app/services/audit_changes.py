@@ -107,6 +107,7 @@ _FIELD_PROPS = (
     "badge",
     "config",
     "hidden",
+    "noChangeRequests",
 )
 _SECTION_PROPS = ("columns", "groups", "defaultExpanded", "hidden", "hideInFilters")
 _OPTION_PROPS = ("color", "hidden")
@@ -114,7 +115,7 @@ _OPTION_PROPS = ("color", "hidden")
 # Flags whose absence means ``False``: reading an absent flag as ``None`` would
 # report a no-op "— → No" every time an editor wrote the default explicitly.
 # ``hideInFilters`` is a section's "Hidden from filters" switch: absent = shown.
-_BOOLEAN_PROPS = frozenset({"required", "readonly", "hidden", "hideInFilters"})
+_BOOLEAN_PROPS = frozenset({"required", "readonly", "hidden", "hideInFilters", "noChangeRequests"})
 
 # Props whose absence means a rendered default other than ``False``, read the
 # same way: a section with no ``defaultExpanded`` starts expanded, so the first

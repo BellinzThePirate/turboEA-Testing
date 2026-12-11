@@ -67,6 +67,7 @@ Fields define the custom attributes available on cards of this type. Each field 
 | **Options** | For select fields: the available choices with labels and optional colors. Reorder them with the up and down arrows beside each option: menus and filters list the options in that order, and the chips of a multi-select value follow it on every card. |
 | **Help text** | Optional guidance for the field. While a card is read it appears as an info icon beside the field's label (hover or focus it to read the text) and as a tooltip on the field's column header in the Inventory; while a card is edited the same icon sits beside the field. It is written per language and can be set by any metamodel admin; on a field contributed by an extension it is read-only |
 | **Required** | Whether the field is mandatory — see the enforcement rules below |
+| **Not requestable through change requests** | Keeps the field out of [change requests](../guide/tasks.md#change-requests): nobody can propose a new value for it that way, and a request raised before the switch was turned on can no longer be resolved. The built-in **TIME Model** has it on by default |
 | **Data quality** | Each field's contribution to the score is managed in the **Data quality** panel — see [Data quality scoring](#data-quality-scoring) below |
 | **Read-only** | Prevents manual editing (useful for calculated fields) |
 

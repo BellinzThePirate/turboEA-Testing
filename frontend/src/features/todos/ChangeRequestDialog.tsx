@@ -26,6 +26,7 @@ import {
   isWriteLockedField,
 } from "@/features/cards/sections/cardDetailUtils";
 import type { Card, DocumentUserRef, FieldDef, Todo } from "@/types";
+import { lifecycleFields, requestableValues, sameValue } from "./changeRequest";
 
 interface Props {
   open: boolean;
@@ -64,9 +65,9 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
   const { data: cardData } = useApiQuery<Card>(card ? `/cards/${card.id}` : null, {
     keepPreviousData: false,
   });
-  const current = useMemo(() => cardData?.attributes ?? {}, [cardData]);
-  // Only people who could resolve the request: everyone with edit rights on
-  // this card. The server refuses anyone else.
+  const current = useMemo(() => requestableValues(cardData), [cardData]);
+  // Only admins can be assigned a change request. The server refuses anyone
+  // else.
   const { data: handlers } = useApiQuery<DocumentUserRef[]>(
     card ? `/cards/${card.id}/change-request-handlers` : null,
     { keepPreviousData: false },
@@ -74,13 +75,18 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
 
   const cardType = types.find((ct) => ct.key === typeKey);
   // Only the fields a person may type into: never a read-only, calculated or
-  // extension-locked one (the server refuses those too).
+  // extension-locked one, nor one the metamodel keeps out of change requests
+  // (the server refuses those too) — then the lifecycle dates.
   const fields = useMemo<FieldDef[]>(
-    () =>
-      (cardType?.fields_schema ?? [])
+    () => [
+      ...(cardType?.fields_schema ?? [])
         .flatMap((section) => section.fields)
-        .filter((f) => !isWriteLockedField(f) && !isCalculated(typeKey, f.key)),
-    [cardType, typeKey, isCalculated],
+        .filter(
+          (f) => !isWriteLockedField(f) && !isCalculated(typeKey, f.key) && !f.noChangeRequests,
+        ),
+      ...(cardType ? lifecycleFields(t) : []),
+    ],
+    [cardType, typeKey, isCalculated, t],
   );
   const fieldByKey = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);
 
@@ -108,7 +114,7 @@ export default function ChangeRequestDialog({ open, onClose, onCreated, card: fi
     );
   };
 
-  const unchanged = fieldKeys.every((k) => values[k] === current[k]);
+  const unchanged = fieldKeys.every((k) => sameValue(values[k], current[k]));
   const canSubmit = !!card && fieldKeys.length > 0 && !!reason.trim() && !unchanged && !saving;
 
   const submit = async () => {

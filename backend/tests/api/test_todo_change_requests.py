@@ -43,6 +43,13 @@ FIELDS = [
             {"key": "website", "label": "Website", "type": "url"},
             {"key": "costTotalAnnual", "label": "Annual Cost", "type": "cost"},
             {"key": "score", "label": "Score", "type": "number", "readonly": True},
+            {
+                "key": "timeModel",
+                "label": "TIME Model",
+                "type": "single_select",
+                "options": [{"key": "invest", "label": "Invest"}],
+                "noChangeRequests": True,
+            },
         ],
     }
 ]
@@ -63,6 +70,7 @@ async def env(db):
         name="Billing",
         user_id=admin.id,
         attributes={"riskLevel": "low", "costTotalAnnual": 1000},
+        lifecycle={"active": "2024-01-01"},
     )
     return {"admin": admin, "member": member, "viewer": viewer, "card": card}
 
@@ -325,7 +333,7 @@ class TestResolve:
         assert (await _stored_attributes(db, env["card"]))["riskLevel"] == "low"
 
     async def test_an_assignee_without_edit_rights_cannot_apply(self, client, db, env):
-        # Assignable only with edit rights, but rights can change afterwards.
+        # Only admins are assignable, but a role can change afterwards.
         todo_id = await _raised(client, env)
         await _reassign_in_db(db, todo_id, env["viewer"])
         resp = await client.post(
@@ -513,7 +521,7 @@ class TestReads:
 
 
 class TestHandlers:
-    """Only someone who could resolve a request can be assigned it."""
+    """A change request can only be assigned to an admin."""
 
     async def _handlers(self, client, env, user="member") -> list[dict]:
         resp = await client.get(
@@ -523,38 +531,29 @@ class TestHandlers:
         assert resp.status_code == 200, resp.text
         return resp.json()
 
-    async def test_lists_the_users_with_edit_rights_and_nothing_more(self, client, db, env):
+    async def test_lists_the_admins_and_nothing_more(self, client, db, env):
+        # The member has edit rights on the card, but is not an admin.
         handlers = await self._handlers(client, env, user="viewer")
-        assert {h["id"] for h in handlers} == {str(env["admin"].id), str(env["member"].id)}
+        assert [h["id"] for h in handlers] == [str(env["admin"].id)]
         assert all(set(h) == {"id", "display_name"} for h in handlers)
 
-    async def test_an_inactive_user_is_not_listed(self, client, db, env):
-        env["member"].is_active = False
+    async def test_an_inactive_admin_is_not_listed(self, client, db, env):
+        env["admin"].is_active = False
         await db.flush()
-        assert {h["id"] for h in await self._handlers(client, env, user="admin")} == {
-            str(env["admin"].id)
-        }
+        assert await self._handlers(client, env) == []
 
-    async def test_a_stakeholder_whose_role_grants_edit_is_listed(self, client, db, env):
+    async def test_a_custom_wildcard_role_counts_as_admin(self, client, db, env):
+        await create_role(db, key="superuser", label="Superuser", permissions={"*": True})
+        su = await create_user(db, email="su@test.com", role="superuser")
+        ids = {h["id"] for h in await self._handlers(client, env)}
+        assert ids == {str(env["admin"].id), str(su.id)}
+
+    async def test_a_stakeholder_with_edit_rights_is_not_listed(self, client, db, env):
         await create_stakeholder_role_def(db, key="owner", permissions={"card.edit": True})
-        await create_stakeholder_role_def(db, key="observer", permissions={"card.view": True})
-        viewer2 = await create_user(db, email="viewer2@test.com", role="viewer")
         db.add(Stakeholder(card_id=env["card"].id, user_id=env["viewer"].id, role="owner"))
-        db.add(Stakeholder(card_id=env["card"].id, user_id=viewer2.id, role="observer"))
         await db.flush()
         ids = {h["id"] for h in await self._handlers(client, env)}
-        assert str(env["viewer"].id) in ids
-        assert str(viewer2.id) not in ids
-
-    async def test_a_type_level_edit_deny_takes_the_role_off_the_list(self, client, db, env):
-        card_type = (
-            await db.execute(select(CardType).where(CardType.key == "Application"))
-        ).scalar_one()
-        card_type.role_permissions = {"member": {"inventory.edit": False}}
-        await db.flush()
-        PermissionService.invalidate_type_permission_cache()
-        ids = {h["id"] for h in await self._handlers(client, env, user="admin")}
-        assert ids == {str(env["admin"].id)}
+        assert str(env["viewer"].id) not in ids
 
     async def test_a_card_the_caller_cannot_read_is_404(self, client, db, env):
         card_type = (
@@ -569,16 +568,17 @@ class TestHandlers:
         )
         assert resp.status_code == 404
 
-    async def test_an_assignee_without_edit_rights_is_refused(self, client, db, env):
+    async def test_a_non_admin_assignee_is_refused(self, client, db, env):
+        # Edit rights on the card are not enough.
         resp = await _request(
             client,
             env["member"],
             env["card"],
             {"riskLevel": "high"},
-            assigned_to=str(env["viewer"].id),
+            assigned_to=str(env["member"].id),
         )
         assert resp.status_code == 400
-        assert "edit rights" in resp.json()["detail"]
+        assert "admin" in resp.json()["detail"]
         assert (await db.execute(select(Todo))).scalars().all() == []
 
     async def test_a_malformed_assignee_is_refused(self, client, db, env):
@@ -596,14 +596,13 @@ class TestHandlers:
         url = f"/api/v1/todos/{todo_id}"
         headers = auth_headers(env["admin"])
         refused = await client.patch(
-            url, json={"assigned_to": str(env["viewer"].id)}, headers=headers
-        )
-        assert refused.status_code == 400
-        moved = await client.patch(
             url, json={"assigned_to": str(env["member"].id)}, headers=headers
         )
+        assert refused.status_code == 400
+        admin2 = await create_user(db, email="admin2@test.com", role="admin")
+        moved = await client.patch(url, json={"assigned_to": str(admin2.id)}, headers=headers)
         assert moved.status_code == 200
-        assert moved.json()["assigned_to"] == str(env["member"].id)
+        assert moved.json()["assigned_to"] == str(admin2.id)
         cleared = await client.patch(url, json={"assigned_to": None}, headers=headers)
         assert cleared.status_code == 200
 
@@ -620,3 +619,94 @@ class TestHandlers:
             headers=auth_headers(env["admin"]),
         )
         assert patched.status_code == 200
+
+
+class TestLifecycleAndLockedFields:
+    async def test_a_lifecycle_date_is_requested_and_applied(self, client, db, env):
+        resp = await _request(
+            client,
+            env["member"],
+            env["card"],
+            {"lifecycle.phaseOut": "2027-06-30", "lifecycle.active": "2024-03-01"},
+            assigned_to=str(env["admin"].id),
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["proposed_changes"] == {
+            "lifecycle.phaseOut": {"old": None, "new": "2027-06-30"},
+            "lifecycle.active": {"old": "2024-01-01", "new": "2024-03-01"},
+        }
+        await db.refresh(env["card"])
+        assert env["card"].lifecycle == {"active": "2024-01-01"}
+
+        resolved = await client.post(
+            f"/api/v1/todos/{resp.json()['id']}/resolve",
+            json={},
+            headers=auth_headers(env["admin"]),
+        )
+        assert resolved.status_code == 200, resolved.text
+        await db.refresh(env["card"])
+        assert env["card"].lifecycle == {"active": "2024-03-01", "phaseOut": "2027-06-30"}
+        # Attributes the request did not name are untouched.
+        assert env["card"].attributes["riskLevel"] == "low"
+
+    async def test_a_lifecycle_date_can_be_cleared(self, client, db, env):
+        resp = await _request(client, env["member"], env["card"], {"lifecycle.active": ""})
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["proposed_changes"] == {
+            "lifecycle.active": {"old": "2024-01-01", "new": None}
+        }
+
+    async def test_fields_and_dates_in_one_request(self, client, db, env):
+        todo_id = await _raised(
+            client, env, changes={"riskLevel": "high", "lifecycle.plan": "2023-01-01"}
+        )
+        resp = await client.post(
+            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["admin"])
+        )
+        assert resp.status_code == 200
+        await db.refresh(env["card"])
+        assert env["card"].attributes["riskLevel"] == "high"
+        assert env["card"].lifecycle["plan"] == "2023-01-01"
+
+    async def test_a_malformed_date_is_refused(self, client, db, env):
+        for bad in ("30/06/2027", "2027-13-01", 20270630, "2027-6-3"):
+            resp = await _request(client, env["member"], env["card"], {"lifecycle.plan": bad})
+            assert resp.status_code == 400, bad
+            assert "YYYY-MM-DD" in resp.json()["detail"]
+
+    async def test_an_unknown_phase_is_refused(self, client, db, env):
+        resp = await _request(
+            client, env["member"], env["card"], {"lifecycle.sunset": "2027-01-01"}
+        )
+        assert resp.status_code == 400
+        assert "lifecycle phase" in resp.json()["detail"]
+
+    async def test_an_unchanged_date_is_a_no_op(self, client, db, env):
+        resp = await _request(
+            client, env["member"], env["card"], {"lifecycle.active": "2024-01-01"}
+        )
+        assert resp.status_code == 400
+
+    async def test_a_field_marked_no_change_requests_is_refused(self, client, db, env):
+        resp = await _request(client, env["member"], env["card"], {"timeModel": "invest"})
+        assert resp.status_code == 400
+        assert "cannot be changed through a change request" in resp.json()["detail"]
+        assert (await db.execute(select(Todo))).scalars().all() == []
+
+    async def test_a_field_locked_after_raising_is_not_written(self, client, db, env):
+        todo_id = await _raised(client, env)
+        card_type = (
+            await db.execute(select(CardType).where(CardType.key == "Application"))
+        ).scalar_one()
+        schema = [dict(section) for section in card_type.fields_schema]
+        schema[0]["fields"] = [
+            {**f, "noChangeRequests": True} if f["key"] == "riskLevel" else f
+            for f in schema[0]["fields"]
+        ]
+        card_type.fields_schema = schema
+        await db.flush()
+        resp = await client.post(
+            f"/api/v1/todos/{todo_id}/resolve", json={}, headers=auth_headers(env["admin"])
+        )
+        assert resp.status_code == 400
+        assert (await _stored_attributes(db, env["card"]))["riskLevel"] == "low"

@@ -303,6 +303,17 @@ export default function FieldEditorDialog({ open, field: initial, typeKey, field
             }
             label={t("metamodel.fieldEditor.required")}
           />
+          <FormControlLabel
+            control={
+              <Switch
+                checked={!!field.noChangeRequests}
+                onChange={(e) =>
+                  setField({ ...field, noChangeRequests: e.target.checked || undefined })
+                }
+              />
+            }
+            label={t("metamodel.fieldEditor.noChangeRequests")}
+          />
           <Typography variant="caption" color="text.secondary">
             {t("metamodel.fieldEditor.weightMovedHint")}
           </Typography>

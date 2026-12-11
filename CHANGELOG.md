@@ -8,9 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [2.242.0] - 2026-12-10
 
 ### Added
-- **Change requests** on My Tasks and on a card's Todos tab: ask for fields of a card to be updated, with the value you propose for each and the reason, and assign it to someone who can edit the card.
+- **Change requests** on My Tasks and on a card's Todos tab: ask for fields of a card to be updated, with the value you propose for each and the reason, and assign it to an administrator.
 - A change request moves through Open, In progress, Resolved and Rejected. Resolving writes the proposed values to the card as a normal edit, recorded in its History; rejecting needs a reason.
 - The requester is notified when their change request is resolved or rejected.
+- A change request can also ask for a card's lifecycle dates (Plan, Phase In, Active, Phase Out, End of Life) to be set or cleared.
+- A field can be kept out of change requests with the new **Not requestable through change requests** switch in the field editor; the TIME Model has it on by default.
 
 ### Changed
 - Open and overdue todo counts, the nav badge and the Open filter on My Tasks include change requests in progress; the Done filter includes resolved and rejected ones.

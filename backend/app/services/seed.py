@@ -3432,6 +3432,9 @@ TYPES = [
                         "label": "TIME Model",
                         "type": "single_select",
                         "required": True,
+                        # A portfolio decision, not a data fix: never raised
+                        # through a change request (migration 189).
+                        "noChangeRequests": True,
                         "options": TIME_MODEL_OPTIONS,
                         "weight": 3,
                         "translations": {

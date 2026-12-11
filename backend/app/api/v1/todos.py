@@ -220,7 +220,7 @@ async def _create_todo(
             proposed = await todo_change_request_service.build_proposed_changes(
                 db, user, card, body.proposed_changes
             )
-            await todo_change_request_service.check_assignee(db, card_id, body.assigned_to)
+            await todo_change_request_service.check_assignee(db, body.assigned_to)
         todo = await todo_service.create_todo(
             db,
             _actor(user),
@@ -292,9 +292,7 @@ async def update_todo(
             and todo.card_id is not None
             and "assigned_to" in changes
         ):
-            await todo_change_request_service.check_assignee(
-                db, todo.card_id, changes["assigned_to"]
-            )
+            await todo_change_request_service.check_assignee(db, changes["assigned_to"])
         await todo_service.update_todo(db, _actor(user), todo, changes)
     except TodoError as e:
         raise HTTPException(e.status_code, e.message) from e
@@ -344,12 +342,12 @@ async def list_change_request_handlers(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Who a change request on this card can be assigned to: the active users
-    with edit rights on it. Least privilege: id and display name only."""
+    """Who a change request on this card can be assigned to: the active
+    admins. Least privilege: id and display name only."""
     await require_card_readable(db, user, card_id, mode="module")
     return [
         {"id": str(u.id), "display_name": u.display_name}
-        for u in await todo_change_request_service.handlers(db, card_id)
+        for u in await todo_change_request_service.handlers(db)
     ]
 
 

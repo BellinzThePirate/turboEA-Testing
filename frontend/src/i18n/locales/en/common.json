@@ -672,7 +672,7 @@
   "todos.changeRequest.to": "Proposed",
   "todos.changeRequest.currentValue": "{{field}} now",
   "todos.changeRequest.reason": "Reason",
-  "todos.changeRequest.assigneeHint": "Only people who can edit this card",
+  "todos.changeRequest.assigneeHint": "Only admins can be assigned a change request",
   "todos.changeRequest.reasonHint": "Why should these fields change? This becomes the request's description.",
   "todos.changeRequest.nothingChanged": "The proposed values are what the card already holds.",
   "todos.changeRequest.submit": "Send request",

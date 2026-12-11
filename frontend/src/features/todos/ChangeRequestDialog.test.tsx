@@ -10,8 +10,26 @@ import userEvent from "@testing-library/user-event";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", async () => {
-  const { APPLICATION_TYPE } = await import("@/test/fixtures/metamodel");
-  return { useMetamodel: () => ({ types: [APPLICATION_TYPE], relationTypes: [], loading: false }) };
+  const { APPLICATION_TYPE, makeField, makeSection } = await import("@/test/fixtures/metamodel");
+  // A field the metamodel keeps out of change requests, as the TIME model is.
+  const type = {
+    ...APPLICATION_TYPE,
+    fields_schema: [
+      ...APPLICATION_TYPE.fields_schema,
+      makeSection({
+        section: "Fit",
+        fields: [
+          makeField({
+            key: "timeModel",
+            label: "TIME Model",
+            type: "single_select",
+            noChangeRequests: true,
+          }),
+        ],
+      }),
+    ],
+  };
+  return { useMetamodel: () => ({ types: [type], relationTypes: [], loading: false }) };
 });
 vi.mock("@/hooks/useCalculatedFields", () => ({
   useCalculatedFields: () => ({
@@ -29,7 +47,7 @@ const CARD = { id: "c1", name: "Billing", type: "Application" };
 
 beforeEach(() => {
   mockApi.reset();
-  // Only the people with edit rights on the card, as the server lists them.
+  // Only the admins, as the server lists them.
   mockApi.on("get", "/cards/c1/change-request-handlers", [
     { id: "u-editor", display_name: "Erin Editor" },
   ]);
@@ -38,6 +56,7 @@ beforeEach(() => {
     name: "Billing",
     type: "Application",
     attributes: { notes: "Old note" },
+    lifecycle: { active: "2024-01-01" },
   });
   mockApi.on("post", "/cards/c1/todos", { id: "new" });
 });
@@ -65,6 +84,19 @@ describe("ChangeRequestDialog", () => {
     // vendorScore is read-only, coverage is a calculation's target.
     expect(within(list).queryByText("Vendor Score")).not.toBeInTheDocument();
     expect(within(list).queryByText("Test Coverage")).not.toBeInTheDocument();
+    // The metamodel keeps the TIME model out of change requests.
+    expect(within(list).queryByText("TIME Model")).not.toBeInTheDocument();
+  });
+
+  it("offers the lifecycle dates, each starting from the card's date", async () => {
+    renderDialog();
+    const list = await openFieldList();
+    for (const phase of ["Plan", "Phase In", "Phase Out", "End of Life"]) {
+      expect(within(list).getByText(phase)).toBeInTheDocument();
+    }
+    await userEvent.click(within(list).getByText("Active"));
+    expect(await screen.findByText("Active now")).toBeInTheDocument();
+    expect(screen.getAllByText("2024-01-01").length).toBeGreaterThan(0);
   });
 
   it("cannot be sent without a field, a change and a reason", async () => {

@@ -2,7 +2,11 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import FieldEditorDialog from "./FieldEditorDialog";
-import { registerExtension, resetExtensionHost, UI_SDK_VERSION } from "@/lib/extensionHost";
+import {
+  registerExtension,
+  resetExtensionHost,
+  UI_SDK_VERSION,
+} from "@/lib/extensionHost";
 import type { FieldDef } from "@/types";
 
 // The dialog only calls the API for option-usage checks on removal, which this
@@ -10,7 +14,6 @@ import type { FieldDef } from "@/types";
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn().mockResolvedValue({ card_count: 0 }) },
 }));
-
 
 describe("FieldEditorDialog — new select option color", () => {
   it("seeds a default color on a newly-added option even when the picker is never touched", async () => {
@@ -307,7 +310,13 @@ describe("FieldEditorDialog — extension-contributed field types", () => {
     registerExtension("plus", {
       key: "plus",
       sdkVersion: UI_SDK_VERSION,
-      fieldTypes: [{ type: "ext.plus.rating", label: "Rating (Plus)", display: () => null }],
+      fieldTypes: [
+        {
+          type: "ext.plus.rating",
+          label: "Rating (Plus)",
+          display: () => null,
+        },
+      ],
     });
     renderDialog();
     // Open the Type select; the custom type appears as an option.
@@ -326,7 +335,10 @@ describe("FieldEditorDialog — type-aware config editor", () => {
         {
           type: RATING,
           label: "Rating",
-          defaultConfig: { levels: ["low", "mid", "high"], rubric: { en: "How good?" } },
+          defaultConfig: {
+            levels: ["low", "mid", "high"],
+            rubric: { en: "How good?" },
+          },
         },
       ],
     });
@@ -351,13 +363,20 @@ describe("FieldEditorDialog — type-aware config editor", () => {
 
   it("renders type-aware editors for array/object config — never [object Object]", () => {
     registerRating();
-    renderWith({ key: "score", label: "Score", type: RATING, config: { levels: ["low", "mid"], rubric: { en: "Q" } } });
+    renderWith({
+      key: "score",
+      label: "Score",
+      type: RATING,
+      config: { levels: ["low", "mid"], rubric: { en: "Q" } },
+    });
     // Array of scalars → editable rows with the values (not "[object Object]").
     expect(screen.getByDisplayValue("low")).toBeInTheDocument();
     expect(screen.getByDisplayValue("mid")).toBeInTheDocument();
     // Nested object → "Edit…" affordance.
     expect(screen.getByRole("button", { name: /Edit…/ })).toBeInTheDocument();
-    expect(screen.queryByDisplayValue("[object Object]")).not.toBeInTheDocument();
+    expect(
+      screen.queryByDisplayValue("[object Object]"),
+    ).not.toBeInTheDocument();
   });
 
   it("round-trips an object config edited through the JSON dialog", async () => {
@@ -373,21 +392,36 @@ describe("FieldEditorDialog — type-aware config editor", () => {
     await user.clear(jsonBox);
     await user.type(jsonBox, '{{"en":"Better?"}');
     const dialogs = screen.getAllByRole("dialog");
-    await user.click(within(dialogs[dialogs.length - 1]).getByRole("button", { name: /^Save$/ }));
+    await user.click(
+      within(dialogs[dialogs.length - 1]).getByRole("button", {
+        name: /^Save$/,
+      }),
+    );
     await user.click(screen.getByRole("button", { name: /^Save$/ }));
     expect(onSave).toHaveBeenCalledTimes(1);
-    expect((onSave.mock.calls[0][0] as FieldDef).config!.rubric).toEqual({ en: "Better?" });
+    expect((onSave.mock.calls[0][0] as FieldDef).config!.rubric).toEqual({
+      en: "Better?",
+    });
   });
 
   it("shows an error for invalid JSON", async () => {
     const user = userEvent.setup();
-    renderWith({ key: "score", label: "Score", type: RATING, config: { rubric: { en: "Q" } } });
+    renderWith({
+      key: "score",
+      label: "Score",
+      type: RATING,
+      config: { rubric: { en: "Q" } },
+    });
     await user.click(screen.getByRole("button", { name: /Edit…/ }));
     const jsonBox = screen.getByDisplayValue(/"en": "Q"/);
     await user.clear(jsonBox);
     await user.type(jsonBox, "{{not json");
     const dialogs = screen.getAllByRole("dialog");
-    await user.click(within(dialogs[dialogs.length - 1]).getByRole("button", { name: /^Save$/ }));
+    await user.click(
+      within(dialogs[dialogs.length - 1]).getByRole("button", {
+        name: /^Save$/,
+      }),
+    );
     expect(screen.getByText("Invalid JSON")).toBeInTheDocument();
   });
 
@@ -402,7 +436,9 @@ describe("FieldEditorDialog — type-aware config editor", () => {
     });
     expect(screen.getByDisplayValue("low")).toBeDisabled();
     // No editing affordances for owned config (view-only for the object).
-    expect(screen.queryByRole("button", { name: /Edit…/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Edit…/ }),
+    ).not.toBeInTheDocument();
     // Once under the config and once under the (read-only) help input.
     expect(screen.getAllByText("Managed by daaf")).toHaveLength(2);
   });
@@ -438,11 +474,17 @@ describe("FieldEditorDialog — help text is core (#1297)", () => {
       type: "text",
       helpTranslations: { fr: "Qui en répond" },
     });
-    await user.type(screen.getByLabelText(/Help text/i), "  Who answers for it  ");
+    await user.type(
+      screen.getByLabelText(/Help text/i),
+      "  Who answers for it  ",
+    );
     await user.click(screen.getByRole("button", { name: /^Save$/ }));
     const saved = onSave.mock.calls[0][0] as FieldDef;
     expect(saved.help).toBe("Who answers for it");
-    expect(saved.helpTranslations).toEqual({ fr: "Qui en répond", en: "Who answers for it" });
+    expect(saved.helpTranslations).toEqual({
+      fr: "Qui en répond",
+      en: "Who answers for it",
+    });
   });
 
   it("clears help that was emptied", async () => {
@@ -478,7 +520,10 @@ describe("FieldEditorDialog — help text is core (#1297)", () => {
     await user.click(screen.getByRole("button", { name: /^Save$/ }));
     const saved = onSave.mock.calls[0][0] as FieldDef;
     expect(saved.help).toBe("From the manifest");
-    expect(saved.helpTranslations).toEqual({ en: "From the manifest", de: "Aus dem Manifest" });
+    expect(saved.helpTranslations).toEqual({
+      en: "From the manifest",
+      de: "Aus dem Manifest",
+    });
   });
 });
 
@@ -515,19 +560,30 @@ describe("FieldEditorDialog — reordering options (#1292)", () => {
     renderDialog();
     const ups = screen.getAllByRole("button", { name: "Move option up" });
     const downs = screen.getAllByRole("button", { name: "Move option down" });
-    expect(ups.map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, false, false]);
-    expect(downs.map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, false, true]);
+    expect(ups.map((b) => (b as HTMLButtonElement).disabled)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(downs.map((b) => (b as HTMLButtonElement).disabled)).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 
   it("moves an option down and saves the new order", async () => {
     const user = userEvent.setup();
     const onSave = renderDialog();
-    await user.click(screen.getAllByRole("button", { name: "Move option down" })[0]);
-    expect(screen.getAllByLabelText("Label").slice(-3).map((i) => (i as HTMLInputElement).value)).toEqual([
-      "Silver",
-      "Gold",
-      "Bronze",
-    ]);
+    await user.click(
+      screen.getAllByRole("button", { name: "Move option down" })[0],
+    );
+    expect(
+      screen
+        .getAllByLabelText("Label")
+        .slice(-3)
+        .map((i) => (i as HTMLInputElement).value),
+    ).toEqual(["Silver", "Gold", "Bronze"]);
     await user.click(screen.getByRole("button", { name: /^Save$/ }));
     expect(savedKeys(onSave)).toEqual(["silver", "gold", "bronze"]);
   });
@@ -535,11 +591,16 @@ describe("FieldEditorDialog — reordering options (#1292)", () => {
   it("moves an option up and keeps each option's own colour and lock", async () => {
     const user = userEvent.setup();
     const onSave = renderDialog();
-    await user.click(screen.getAllByRole("button", { name: "Move option up" })[2]);
-    // Every pre-existing key stays locked wherever it moved to.
-    expect(screen.getAllByLabelText("Key").slice(-3).every((i) => (i as HTMLInputElement).disabled)).toBe(
-      true,
+    await user.click(
+      screen.getAllByRole("button", { name: "Move option up" })[2],
     );
+    // Every pre-existing key stays locked wherever it moved to.
+    expect(
+      screen
+        .getAllByLabelText("Key")
+        .slice(-3)
+        .every((i) => (i as HTMLInputElement).disabled),
+    ).toBe(true);
     await user.click(screen.getByRole("button", { name: /^Save$/ }));
     const saved = (onSave.mock.calls[0][0] as FieldDef).options!;
     expect(saved.map((o) => o.key)).toEqual(["gold", "bronze", "silver"]);
@@ -559,7 +620,9 @@ describe("FieldEditorDialog — reordering options (#1292)", () => {
       await user.click(ups[ups.length - 1 - i]);
     }
     // The new row is still editable at the top; the moved-down rows stay locked.
-    const keys = screen.getAllByLabelText("Key").slice(-4) as HTMLInputElement[];
+    const keys = screen
+      .getAllByLabelText("Key")
+      .slice(-4) as HTMLInputElement[];
     expect(keys.map((k) => k.disabled)).toEqual([false, true, true, true]);
     await user.click(screen.getByRole("button", { name: /^Save$/ }));
     expect(savedKeys(onSave)).toEqual(["platinum", "gold", "silver", "bronze"]);
@@ -569,7 +632,9 @@ describe("FieldEditorDialog — reordering options (#1292)", () => {
 describe("FieldEditorDialog — while the parent saves", () => {
   const FIELD: FieldDef = { key: "myField", label: "My Field", type: "text" };
 
-  function renderSaving(props: { saving?: boolean; error?: string | null } = {}) {
+  function renderSaving(
+    props: { saving?: boolean; error?: string | null } = {},
+  ) {
     const onSave = vi.fn();
     const onClose = vi.fn();
     const utils = render(
@@ -592,7 +657,9 @@ describe("FieldEditorDialog — while the parent saves", () => {
     const save = screen.getByRole("button", { name: "Saving..." });
     expect(save).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: /^Save$/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Save$/ }),
+    ).not.toBeInTheDocument();
     // A disabled button takes no pointer events, so dispatch the click directly.
     fireEvent.click(save);
     await user.keyboard("{Escape}");
@@ -612,5 +679,35 @@ describe("FieldEditorDialog — while the parent saves", () => {
     renderSaving({ error: "rescore failed" });
     expect(screen.getByRole("alert")).toHaveTextContent("rescore failed");
     expect(screen.getByRole("button", { name: /^Save$/ })).toBeEnabled();
+  });
+});
+
+describe("FieldEditorDialog — change requests", () => {
+  it("keeps a field out of change requests when the switch is on, and lets it back in", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(
+      <FieldEditorDialog
+        open
+        field={{ key: "timeModel", label: "TIME Model", type: "text" }}
+        typeKey="Application"
+        fieldKey="timeModel"
+        onClose={() => {}}
+        onSave={onSave}
+      />,
+    );
+    const toggle = screen.getByRole("checkbox", {
+      name: "Not requestable through change requests",
+    });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: /^Save$/ }));
+    expect((onSave.mock.calls[0][0] as FieldDef).noChangeRequests).toBe(true);
+
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: /^Save$/ }));
+    expect(
+      (onSave.mock.calls[1][0] as FieldDef).noChangeRequests,
+    ).toBeUndefined();
   });
 });
